@@ -1,7 +1,7 @@
 <div align="center">
   <img src="assets/app_logo.png" width="76" alt="CtrlWard" />
   <h1>CtrlWard</h1>
-  <p><strong>A lightweight desktop warding &amp; teleport tool for Windows</strong></p>
+  <p><strong>A lightweight Windows desktop app for warding &amp; teleporting</strong></p>
   <p>Bring <em>League of Legends</em> wards and Teleport to your desktop — drop quick markers on comments, video timestamps, local files, and active windows, then jump right back whenever you need them.</p>
 
   <p><img src="https://img.shields.io/badge/Platform-Windows%2010%20%2F%2011%20x64-0f172a?style=flat-square&logo=windows11&logoColor=white" alt="" /> <img src="https://img.shields.io/badge/License-MIT-059669?style=flat-square&logoColor=white" alt="" /> <img src="https://img.shields.io/badge/Privacy-100%25%20Local-334155?style=flat-square" alt="" /> <img src="https://img.shields.io/badge/Browser%20Extension-Not%20Required-475569?style=flat-square" alt="" /></p>
@@ -13,6 +13,9 @@
 
 <div align="center">
   <img src=".github/assets/demo.gif" width="800" alt="CtrlWard Demo — Drop a Stealth Ward on a comment, switch tabs, and Teleport back via the minimap" />
+  <br />
+  <img src=".github/assets/workbench.png" width="396" alt="CtrlWard Desktop Workbench" />
+  <img src=".github/assets/skins.png" width="396" alt="CtrlWard Animated Ward Skins" />
 </div>
 
 ## Features

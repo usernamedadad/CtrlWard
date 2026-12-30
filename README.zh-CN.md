@@ -1,7 +1,7 @@
 <div align="center">
   <img src="assets/app_logo.png" width="76" alt="CtrlWard" />
   <h1>CtrlWard</h1>
-  <p><strong>Windows 桌面端轻量化插眼与回跳工具</strong></p>
+  <p><strong>轻量级 Windows 桌面应用 · 插眼与回跳工具</strong></p>
   <p>把《英雄联盟》的「插眼」与「传送」搬到日常桌面，为网页评论、视频进度、本地文件与常用窗口留下随时可回访的标记。</p>
 
   <p><img src="https://img.shields.io/badge/Platform-Windows%2010%20%2F%2011%20x64-0f172a?style=flat-square&logo=windows11&logoColor=white" alt="" /> <img src="https://img.shields.io/badge/License-MIT-059669?style=flat-square" alt="" /> <img src="https://img.shields.io/badge/Privacy-100%25%20Local-334155?style=flat-square" alt="" /> <img src="https://img.shields.io/badge/Browser%20Extension-Not%20Required-475569?style=flat-square" alt="" /></p>
@@ -13,6 +13,9 @@
 
 <div align="center">
   <img src=".github/assets/demo.gif" width="800" alt="CtrlWard 演示 — 在网页评论上按 Alt + W 插假眼，切换标签页后点击小地图 TP 回跳定位" />
+  <br />
+  <img src=".github/assets/workbench.png" width="396" alt="CtrlWard 桌面工作台主界面" />
+  <img src=".github/assets/skins.png" width="396" alt="CtrlWard 守卫外观与皮肤库" />
 </div>
 
 ## 核心功能
