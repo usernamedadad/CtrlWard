@@ -97,7 +97,7 @@ inline HWND findAppWindow(const Ward& w, bool& exactTitle) {
             if (title == w.name) { score += 120; ex = true; }
             else if (title.find(w.name) != wstring::npos || w.name.find(title) != wstring::npos) score += 60;
             else {
-                // Match shared trailing workspace suffix (e.g. "- LOL DF - Visual Studio Code")
+                // Match shared trailing workspace suffix (e.g. "- CtrlWard - Visual Studio Code")
                 auto dashA = w.name.find(L" - "), dashB = title.find(L" - ");
                 if (dashA != wstring::npos && dashB != wstring::npos && w.name.substr(dashA) == title.substr(dashB))
                     score += 55;
