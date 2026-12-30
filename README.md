@@ -32,7 +32,7 @@ Download from [Releases](../../releases):
 - **Installer**: Run `CtrlWard-x64.msi` and launch CtrlWard from the Start Menu.
 - **Portable**: Extract `CtrlWard-portable.zip` completely and run `CtrlWard.exe`.
 
-> Built-in **one-click auto-update**: when a new release is published, the workbench prompts you to update directly in-app (downloads, verifies SHA-256, silently upgrades both MSI and Portable installs, and relaunches automatically while preserving all wards). You can also check manually or turn off startup checks in **Settings → System**.
+> Supports **one-click in-app updates** for both Installer and Portable builds while keeping all your wards. Automatic checks can be toggled anytime in **Settings → System**.
 
 ### Default Hotkeys
 
@@ -51,10 +51,10 @@ Download from [Releases](../../releases):
 
 | Scenario | What Works | Current Limits |
 | --- | --- | --- |
-| **Webpages & Comments (Edge / Chrome)** | Saves comments or passages, reuses the original tab (or reopens it if closed), and scrolls back; frames images/GIFs when targeted | Standard web pages only; highly dynamic layouts fall back to the page URL with your saved snapshot for quick reference |
-| **Video Timestamps** | Records playback time and restores it even after closing the tab — Bilibili & YouTube reopen directly at the exact timestamp, and other web players that autoplay & expose media controls seek back automatically | Start playback before warding; if a site blocks autoplay or uses a protected player that doesn't expose seek controls, CtrlWard reopens the page and shows the saved timestamp |
-| **Desktop Apps & Local Files** | Brings back the original app window; File Explorer opens the folder and highlights the exact file | Does not inspect internal feeds/comments inside closed-source desktop clients (use the browser version for comment-level tracking) |
-| **Control Ward Groups** | Switches back to or reopens all saved items and restores regular window bounds | Does not save unsaved editor drafts, login sessions, or cross-virtual-desktop layouts |
+| **Webpages & Comments (Edge / Chrome)** | Saves comments, passages, or images/GIFs; switches back or reopens the page and scrolls to the spot | Standard web pages only; complex layouts fall back to the page URL with your saved snapshot |
+| **Video Timestamps** | Resumes right where you left off, whether the tab is still open or reopened later | Start playback before warding; players without autoplay or seek controls fall back to the page with a timestamp note |
+| **Desktop Apps & Local Files** | Brings back the original app window; highlights the exact file in File Explorer | Doesn't read internal feeds inside closed-source desktop clients (use the web version for comments) |
+| **Control Ward Groups** | Restores multiple tabs, files, and windows together with their regular window bounds | Doesn't preserve unsaved drafts, login sessions, or cross-virtual-desktop states |
 
 ## Local Data & Privacy
 
