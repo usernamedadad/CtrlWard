@@ -1,0 +1,52 @@
+CtrlWard 0.5.2
+
+CtrlWard code
+Copyright (c) 2026 CtrlWard contributors. See LICENSE for the MIT License.
+
+League of Legends visual and audio assets
+League of Legends game assets are copyright Riot Games, Inc. The CtrlWard
+MIT License excludes these assets, whether supplied separately, adapted,
+or embedded in an executable, installer or browser extension. This includes
+ward and spell icons, ward skins, animation sprite sheets, maps, minimap
+markers, game cursor artwork and sound effects. All other third-party
+materials remain the property of their respective rights holders.
+
+Asset references include Riot Games' Data Dragon, CommunityDragon and
+the League of Legends Wiki. These references identify sources and do
+not grant redistribution rights.
+
+CtrlWard isn't endorsed by Riot Games and doesn't reflect the views or opinions of Riot Games or anyone officially involved in producing or managing Riot Games properties. Riot Games, and all associated properties are trademarks or registered trademarks of Riot Games, Inc.
+
+CtrlWard is a free, independent fan project. For a rights inquiry or
+removal request, please open an issue in the CtrlWard repository with
+the asset name and affected version. Do not post private contact details.
+
+https://www.riotgames.com/en/legal
+https://developer.riotgames.com/policies/general
+https://developer.riotgames.com/docs/lol
+
+Microsoft Edge WebView2 SDK 1.0.2903.40
+See WebView2-LICENSE.txt and WebView2-NOTICE.txt in the binary distribution.
+The Microsoft Edge WebView2 Runtime is not bundled.
+
+JSON for Modern C++ v3.11.3
+Copyright (c) 2013-2023 Niels Lohmann
+https://github.com/nlohmann/json
+
+Permission is hereby granted, free of charge, to any person obtaining a copy
+of this software and associated documentation files (the "Software"), to deal
+in the Software without restriction, including without limitation the rights
+to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+copies of the Software, and to permit persons to whom the Software is
+furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in all
+copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+SOFTWARE.

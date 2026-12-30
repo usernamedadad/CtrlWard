@@ -1,0 +1,7 @@
+bin/
+dist/
+*.obj
+__pycache__/
+*.zip
+*.dat
+
