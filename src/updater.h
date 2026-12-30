@@ -9,6 +9,7 @@
 #include <filesystem>
 #include <fstream>
 #include <functional>
+#include <memory>
 #include <mutex>
 #include <string>
 #include <thread>
@@ -17,7 +18,7 @@
 
 namespace updater {
 
-constexpr const char* APP_VERSION = "1.0.1";
+constexpr const char* APP_VERSION = "1.0.2";
 constexpr const wchar_t* REPO_OWNER = L"usernamedadad";
 constexpr const wchar_t* REPO_NAME = L"CtrlWard";
 constexpr const wchar_t* RELEASES_PAGE = L"https://github.com/usernamedadad/CtrlWard/releases";
@@ -74,7 +75,7 @@ inline std::string lowerAscii(std::string s) {
 }
 
 inline bool isAllowedUpdateUrl(const std::wstring& url) {
-    if (url.empty() || url.size() > 2048) return false;
+    if (url.empty() || url.size() > 4096) return false;
     URL_COMPONENTS uc{};
     uc.dwStructSize = sizeof(uc);
     wchar_t host[256]{};
@@ -232,12 +233,12 @@ inline bool httpGetOnce(
         URL_COMPONENTS uc{};
         uc.dwStructSize = sizeof(uc);
         wchar_t host[256]{};
-        wchar_t path[2048]{};
+        std::vector<wchar_t> pathBuf(4096, L'\0');
         uc.lpszHostName = host; uc.dwHostNameLength = 256;
-        uc.lpszUrlPath = path; uc.dwUrlPathLength = 2048;
+        uc.lpszUrlPath = pathBuf.data(); uc.dwUrlPathLength = (DWORD)pathBuf.size();
         if (!WinHttpCrackUrl(url.c_str(), (DWORD)url.size(), 0, &uc)) { errOut = "更新链接无效"; break; }
         std::wstring hostStr(host, uc.dwHostNameLength);
-        std::wstring pathStr(path, uc.dwUrlPathLength);
+        std::wstring pathStr(pathBuf.data(), uc.dwUrlPathLength);
         if (pathStr.empty()) pathStr = L"/";
 
         HINTERNET conn = WinHttpConnect(session, hostStr.c_str(), uc.nPort ? uc.nPort : INTERNET_DEFAULT_HTTPS_PORT, 0);
@@ -484,155 +485,169 @@ inline void cleanupOldTempDirs() {
 }
 
 class Manager {
-    std::mutex mu;
-    std::atomic<bool> cancelled{false};
-    std::atomic<bool> busy{false};
-    HWND notifyWnd = nullptr;
-    std::string status = "idle"; // idle, checking, upToDate, available, downloading, verifying, installing, error
-    std::string errorMsg;
-    int progress = 0;
-    int64_t downloadedBytes = 0;
-    int64_t totalBytes = 0;
-    bool silentCheck = false;
-    bool msiMode = false;
-    ReleaseInfo latest;
+    struct State {
+        std::mutex mu;
+        std::atomic<bool> cancelled{false};
+        std::atomic<bool> busy{false};
+        HWND notifyWnd = nullptr;
+        std::string status = "idle"; // idle, checking, upToDate, available, downloading, verifying, installing, error
+        std::string errorMsg;
+        int progress = 0;
+        int64_t downloadedBytes = 0;
+        int64_t totalBytes = 0;
+        bool silentCheck = false;
+        bool msiMode = false;
+        ReleaseInfo latest;
 
-    void notify() {
-        HWND h = nullptr;
-        { std::lock_guard<std::mutex> lk(mu); h = notifyWnd; }
-        if (h && IsWindow(h)) PostMessage(h, WM_UPDATE_STATE, 0, 0);
-    }
+        void notify() {
+            HWND h = nullptr;
+            { std::lock_guard<std::mutex> lk(mu); h = notifyWnd; }
+            if (h && IsWindow(h)) PostMessage(h, WM_UPDATE_STATE, 0, 0);
+        }
+    };
+
+    std::shared_ptr<State> st = std::make_shared<State>();
 
 public:
     void init(HWND hubWnd, const std::filesystem::path& exePath) {
-        std::lock_guard<std::mutex> lk(mu);
-        notifyWnd = hubWnd;
-        msiMode = isMsiInstalled(exePath);
+        std::lock_guard<std::mutex> lk(st->mu);
+        st->notifyWnd = hubWnd;
+        st->msiMode = isMsiInstalled(exePath);
     }
 
     void stop() {
-        cancelled.store(true);
-        std::lock_guard<std::mutex> lk(mu);
-        notifyWnd = nullptr;
+        st->cancelled.store(true);
+        std::lock_guard<std::mutex> lk(st->mu);
+        st->notifyWnd = nullptr;
     }
 
     bool isInstalling() {
-        std::lock_guard<std::mutex> lk(mu);
-        return status == "installing";
+        std::lock_guard<std::mutex> lk(st->mu);
+        return st->status == "installing";
     }
 
     std::string releaseUrl() {
-        std::lock_guard<std::mutex> lk(mu);
-        return latest.htmlUrl.empty() ? "https://github.com/usernamedadad/CtrlWard/releases" : latest.htmlUrl;
+        std::lock_guard<std::mutex> lk(st->mu);
+        return st->latest.htmlUrl.empty() ? "https://github.com/usernamedadad/CtrlWard/releases" : st->latest.htmlUrl;
     }
 
     nlohmann::json stateJson() {
-        std::lock_guard<std::mutex> lk(mu);
+        std::lock_guard<std::mutex> lk(st->mu);
         return {
             {"current", APP_VERSION},
-            {"status", status},
-            {"version", latest.version},
-            {"tag", latest.tag},
-            {"htmlUrl", latest.htmlUrl.empty() ? "https://github.com/usernamedadad/CtrlWard/releases" : latest.htmlUrl},
-            {"notes", latest.notes},
-            {"progress", progress},
-            {"downloaded", downloadedBytes},
-            {"total", totalBytes},
-            {"error", errorMsg},
-            {"mode", msiMode ? "msi" : "portable"},
-            {"silent", silentCheck}
+            {"status", st->status},
+            {"version", st->latest.version},
+            {"tag", st->latest.tag},
+            {"htmlUrl", st->latest.htmlUrl.empty() ? "https://github.com/usernamedadad/CtrlWard/releases" : st->latest.htmlUrl},
+            {"notes", st->latest.notes},
+            {"progress", st->progress},
+            {"downloaded", st->downloadedBytes},
+            {"total", st->totalBytes},
+            {"error", st->errorMsg},
+            {"mode", st->msiMode ? "msi" : "portable"},
+            {"silent", st->silentCheck}
         };
     }
 
     void checkNow(bool silent = false) {
+        auto s = st;
         bool expected = false;
-        if (!busy.compare_exchange_strong(expected, true)) return;
+        if (!s->busy.compare_exchange_strong(expected, true)) return;
         {
-            std::lock_guard<std::mutex> lk(mu);
-            silentCheck = silent;
-            errorMsg.clear();
-            if (!silent) status = "checking";
+            std::lock_guard<std::mutex> lk(s->mu);
+            s->silentCheck = silent;
+            s->errorMsg.clear();
+            if (!silent) s->status = "checking";
         }
-        if (!silent) notify();
+        if (!silent) s->notify();
 
-        std::thread([this, silent]() {
+        std::thread([s, silent]() {
             std::vector<unsigned char> body;
             std::string err;
-            bool ok = httpGet(LATEST_API_URL, &body, nullptr, nullptr, cancelled, err);
-            if (!cancelled.load()) {
+            bool ok = httpGet(LATEST_API_URL, &body, nullptr, nullptr, s->cancelled, err);
+            if (!s->cancelled.load()) {
                 if (!ok) {
-                    std::lock_guard<std::mutex> lk(mu);
+                    std::lock_guard<std::mutex> lk(s->mu);
                     if (silent) {
-                        status = "idle";
+                        s->status = "idle";
                     } else {
-                        status = "error";
-                        errorMsg = err;
+                        s->status = "error";
+                        s->errorMsg = err;
                     }
                 } else {
                     try {
                         auto j = nlohmann::json::parse(body.begin(), body.end());
                         ReleaseInfo info;
                         if (parseReleaseJson(j, info) && isNewerVersion(APP_VERSION, info.version)) {
-                            std::lock_guard<std::mutex> lk(mu);
-                            latest = std::move(info);
-                            status = "available";
-                            errorMsg.clear();
+                            std::lock_guard<std::mutex> lk(s->mu);
+                            s->latest = std::move(info);
+                            s->status = "available";
+                            s->errorMsg.clear();
                         } else {
-                            std::lock_guard<std::mutex> lk(mu);
-                            status = silent ? "idle" : "upToDate";
-                            errorMsg.clear();
+                            std::lock_guard<std::mutex> lk(s->mu);
+                            s->status = silent ? "idle" : "upToDate";
+                            s->errorMsg.clear();
                         }
                     } catch (...) {
-                        std::lock_guard<std::mutex> lk(mu);
-                        status = silent ? "idle" : "error";
-                        errorMsg = silent ? "" : "解析版本信息失败";
+                        std::lock_guard<std::mutex> lk(s->mu);
+                        s->status = silent ? "idle" : "error";
+                        s->errorMsg = silent ? "" : "解析版本信息失败";
                     }
                 }
-                notify();
+                s->notify();
             }
-            busy.store(false);
+            s->busy.store(false);
         }).detach();
     }
 
     void startInstall(const std::filesystem::path& currentExe) {
+        auto s = st;
         bool expected = false;
-        if (!busy.compare_exchange_strong(expected, true)) return;
+        if (!s->busy.compare_exchange_strong(expected, true)) return;
 
         ReleaseInfo rel;
         bool useMsi = false;
+        bool missingAsset = false;
         {
-            std::lock_guard<std::mutex> lk(mu);
-            if (latest.version.empty()) { busy.store(false); return; }
-            rel = latest;
-            useMsi = msiMode && !rel.msiUrl.empty();
+            std::lock_guard<std::mutex> lk(s->mu);
+            if (s->latest.version.empty()) { s->busy.store(false); return; }
+            rel = s->latest;
+            useMsi = s->msiMode && !rel.msiUrl.empty();
             if (!useMsi && rel.portableUrl.empty()) {
                 if (!rel.msiUrl.empty()) useMsi = true;
                 else {
-                    status = "error";
-                    errorMsg = "该版本未找到可自动更新的安装包，请手动前往 Releases 下载";
-                    busy.store(false);
-                    notify();
-                    return;
+                    s->status = "error";
+                    s->errorMsg = "该版本未找到可自动更新的安装包，请手动前往 Releases 下载";
+                    missingAsset = true;
                 }
             }
-            status = "downloading";
-            progress = 0;
-            downloadedBytes = 0;
-            totalBytes = useMsi ? rel.msiSize : rel.portableSize;
-            errorMsg.clear();
-            silentCheck = false;
+            if (!missingAsset) {
+                s->status = "downloading";
+                s->progress = 0;
+                s->downloadedBytes = 0;
+                s->totalBytes = useMsi ? rel.msiSize : rel.portableSize;
+                s->errorMsg.clear();
+                s->silentCheck = false;
+            }
         }
-        notify();
+        if (missingAsset) {
+            s->busy.store(false);
+            s->notify();
+            return;
+        }
+        s->notify();
 
-        std::thread([this, rel, useMsi, currentExe]() {
+        std::thread([s, rel, useMsi, currentExe]() {
             auto fail = [&](const std::string& msg) {
-                if (!cancelled.load()) {
-                    std::lock_guard<std::mutex> lk(mu);
-                    status = "error";
-                    errorMsg = msg;
-                    notify();
+                if (!s->cancelled.load()) {
+                    {
+                        std::lock_guard<std::mutex> lk(s->mu);
+                        s->status = "error";
+                        s->errorMsg = msg;
+                    }
+                    s->notify();
                 }
-                busy.store(false);
+                s->busy.store(false);
             };
 
             std::error_code ec;
@@ -650,28 +665,28 @@ public:
             bool ok = httpGet(wdlUrl, nullptr, &dlFile, [&](int64_t done, int64_t total) {
                 int pct = (total > 0) ? (int)std::min<int64_t>(99, done * 100 / total) : 0;
                 {
-                    std::lock_guard<std::mutex> lk(mu);
-                    downloadedBytes = done;
-                    if (total > 0) totalBytes = total;
-                    progress = pct;
+                    std::lock_guard<std::mutex> lk(s->mu);
+                    s->downloadedBytes = done;
+                    if (total > 0) s->totalBytes = total;
+                    s->progress = pct;
                 }
-                notify();
-            }, cancelled, err);
+                s->notify();
+            }, s->cancelled, err);
             if (!ok) { std::filesystem::remove_all(tmpRoot, ec); fail(err); return; }
 
             {
-                std::lock_guard<std::mutex> lk(mu);
-                status = "verifying";
-                progress = 100;
+                std::lock_guard<std::mutex> lk(s->mu);
+                s->status = "verifying";
+                s->progress = 100;
             }
-            notify();
+            s->notify();
 
             // Verify SHA-256 against SHA256.txt if published
             if (!rel.shaUrl.empty()) {
                 std::vector<unsigned char> shaBytes;
                 std::wstring wshaUrl(rel.shaUrl.begin(), rel.shaUrl.end());
                 std::string shaErr;
-                if (!httpGet(wshaUrl, &shaBytes, nullptr, nullptr, cancelled, shaErr)) {
+                if (!httpGet(wshaUrl, &shaBytes, nullptr, nullptr, s->cancelled, shaErr)) {
                     std::filesystem::remove_all(tmpRoot, ec);
                     fail("下载校验文件失败，已中止更新");
                     return;
@@ -715,11 +730,11 @@ public:
             launchDetachedExe(helperExe, args);
 
             {
-                std::lock_guard<std::mutex> lk(mu);
-                status = "installing";
+                std::lock_guard<std::mutex> lk(s->mu);
+                s->status = "installing";
             }
-            notify();
-            busy.store(false);
+            s->notify();
+            s->busy.store(false);
         }).detach();
     }
 };

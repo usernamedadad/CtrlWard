@@ -1009,7 +1009,7 @@ HWND realWindowAtPoint(POINT p, bool skipPanel = false);
 // =========================================================================
 struct FxSlot {
     HWND hwnd = nullptr;
-    HWND hitHwnd = nullptr; // Full ward-silhouette hitbox (~92x116px in 320-space; outer ripples stay 100% click-through!)
+    HWND hitHwnd = nullptr; // Tight ward-body hitbox (~72x88px in 320-space; outer ripples stay 100% click-through!)
     LayeredSurface surf;
     int kind = -1;
     ULONGLONG started = 0, until = 0, nextFrame = 0, lastDraw = 0;
@@ -1099,10 +1099,10 @@ void syncSlotHitBox(FxSlot& s, bool show) {
     }
     if(activeCasts)return;
     float sc = s.w / 320.f;
-    int hw = max(56, int(92.f * sc + .5f));
-    int hh = max(68, int(116.f * sc + .5f));
+    int hw = max(46, int(72.f * sc + .5f));
+    int hh = max(56, int(88.f * sc + .5f));
     int hx = s.center.x - hw / 2;
-    int hy = s.center.y - int(102.f * sc + .5f);
+    int hy = s.center.y - int(80.f * sc + .5f);
     RECT current{};
     if (IsWindowVisible(s.hitHwnd) && GetWindowRect(s.hitHwnd,&current) &&
         current.left==hx && current.top==hy && current.right==hx+hw && current.bottom==hy+hh) return;

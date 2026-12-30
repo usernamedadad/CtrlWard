@@ -783,7 +783,7 @@ body.light .btn-sec{background:var(--surface);box-shadow:0 1px 2px rgba(15,23,42
 'use strict'
 const $=q=>document.querySelector(q),bridge=chrome.webview
 let list=[],config={hours:24,map:0,mapStyle:'glass',size:100,mode:0,cast:true,capture:true,fullscreen:true,autoUpdateCheck:true,shotDir:'',vfxOnly:false,skinAlpha:96,wardScale:100,sound:true,soundMode:'native',theme:'dark',greenPreset:'default',redPreset:'default',customSkins:[],keys:[87,71,82,74,86,80],mods:[0,0,0,0,0,0],single:[false,false,false,false,false,false]},assets={},customAssets={},shotDirResolved=''
-let updateState={current:'1.0.1',status:'idle',version:'',tag:'',htmlUrl:'',notes:'',progress:0,downloaded:0,total:0,error:'',mode:'portable',silent:false},updateBannerDismissed=false
+let updateState={current:'1.0.2',status:'idle',version:'',tag:'',htmlUrl:'',notes:'',progress:0,downloaded:0,total:0,error:'',mode:'portable',silent:false},updateBannerDismissed=false
 let nav='all',prevNav='all',setTab='general',search='',selectedId=-1,sheetOpen=false,checked=null,timer=null,first=true,keyPickIdx=-1,winState={maximized:false,active:true}
 
 const GREEN_SKINS=[
@@ -1427,7 +1427,7 @@ function renderSettings(){
         <div class="opt">
           <div>
             <div class="opt-t">数据与存档</div>
-            <div class="opt-sub">CtrlWard ${esc(updateState.current||'1.0.1')}</div>
+            <div class="opt-sub">CtrlWard ${esc(updateState.current||'1.0.2')}</div>
           </div>
           <button class="btn-quiet" id="openDataDirBtn" onclick="send('openDataDir')">打开目录</button>
         </div>
@@ -1655,7 +1655,7 @@ function fmtMb(bytes){
   return bytes>0?(bytes/1048576).toFixed(1)+' MB':''
 }
 function renderUpdateSettingInner(){
-  const u=updateState, st=u.status||'idle', cur=u.current||'1.0.1'
+  const u=updateState, st=u.status||'idle', cur=u.current||'1.0.2'
   let sub=`当前版本 v${esc(cur)}`
   let btns=`<button class="btn-quiet" id="checkUpdateBtn" onclick="checkUpdateNow()">检查更新</button>`
   let prog=''
@@ -1691,7 +1691,7 @@ function renderUpdateBar(){
   if(!bar)return
   const u=updateState, st=u.status||'idle'
   const active=(st==='downloading'||st==='verifying'||st==='installing')
-  const show=active||(st==='available'&&!updateBannerDismissed)
+  const show=active||((st==='available'||(st==='error'&&!u.silent))&&!updateBannerDismissed)
   if(!show){bar.hidden=true;bar.innerHTML='';return}
   bar.hidden=false
   if(st==='available'){
@@ -1704,6 +1704,17 @@ function renderUpdateBar(){
         <button class="btn-solid" id="updateInstallBannerBtn" style="height:26px;padding:0 11px;font-size:12px" onclick="installUpdateNow()">立即更新</button>
         <button class="btn-quiet" style="height:26px;padding:0 9px;font-size:12px" onclick="send('openReleases')">详情</button>
         <button class="btn-icon" id="dismissUpdateBtn" style="width:24px;height:24px" onclick="dismissUpdateBanner()" title="稍后提醒">${SVG.cross}</button>
+      </div>`
+  }else if(st==='error'){
+    bar.innerHTML=`
+      <div class="upd-bar-l">
+        <span class="dot red" style="flex:none"></span>
+        <span class="clip" style="color:var(--true)">${esc(u.error||'更新失败，请检查网络或代理')}</span>
+      </div>
+      <div class="upd-bar-r">
+        <button class="btn-quiet" style="height:26px;padding:0 10px;font-size:12px" onclick="${u.version?'installUpdateNow()':'checkUpdateNow()'}">重试</button>
+        <button class="btn-quiet" style="height:26px;padding:0 9px;font-size:12px" onclick="send('openReleases')">手动下载</button>
+        <button class="btn-icon" id="dismissUpdateBtn" style="width:24px;height:24px" onclick="dismissUpdateBanner()" title="关闭">${SVG.cross}</button>
       </div>`
   }else if(st==='downloading'){
     const pct=Math.max(0,Math.min(100,u.progress||0))
@@ -1722,7 +1733,7 @@ function renderUpdateBar(){
     bar.innerHTML=`<div class="upd-bar-l"><span class="dot green" style="flex:none"></span><span>正在静默安装更新并自动重启 CtrlWard…</span></div>`
   }
 }
-function checkUpdateNow(){send('checkUpdate')}
+function checkUpdateNow(){updateBannerDismissed=false;send('checkUpdate')}
 function installUpdateNow(){updateBannerDismissed=false;send('installUpdate')}
 function dismissUpdateBanner(){updateBannerDismissed=true;renderUpdateBar()}
 
@@ -1963,12 +1974,14 @@ bridge.addEventListener('message',({data:d})=>{
     const prevVer=updateState.version, prevSt=updateState.status
     updateState={...updateState,...d.updateState}
     if(updateState.status==='available'&&updateState.version&&updateState.version!==prevVer)updateBannerDismissed=false
+    if(updateState.status==='error'&&!updateState.silent&&prevSt!=='error')updateBannerDismissed=false
     renderUpdateBar()
     if(nav==='settings'&&setTab==='system'){
       const row=$('#updateRow');if(row)row.innerHTML=renderUpdateSettingInner()
     }
     if((prevSt==='available')!==(updateState.status==='available'))renderSidebar()
     if(!updateState.silent&&updateState.status==='upToDate'&&prevSt==='checking')toast('当前已是最新版本')
+    if(!updateState.silent&&updateState.status==='error'&&prevSt!=='error')toast(updateState.error||'更新失败，请检查网络或代理')
     return
   }
   if(d.winState){
