@@ -11,7 +11,9 @@
   <p><a href="README.md">English</a> · <strong>简体中文</strong></p>
 </div>
 
-<!-- 提示：后续可在此处放入工作台截图或插眼 / TP 演示动图 -->
+<div align="center">
+  <img src=".github/assets/demo.gif" width="800" alt="CtrlWard 演示 — 在网页评论上按 Alt + W 插假眼，切换标签页后点击小地图 TP 回跳定位" />
+</div>
 
 ## 核心功能
 

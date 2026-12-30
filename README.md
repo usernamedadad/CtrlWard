@@ -11,7 +11,9 @@
   <p><strong>English</strong> · <a href="README.zh-CN.md">简体中文</a></p>
 </div>
 
-<!-- Tip: Add a short warding + TP demo GIF or workbench screenshot here for the best GitHub first impression -->
+<div align="center">
+  <img src=".github/assets/demo.gif" width="800" alt="CtrlWard Demo — Drop a Stealth Ward on a comment, switch tabs, and Teleport back via the minimap" />
+</div>
 
 ## Features
 
