@@ -51,7 +51,7 @@ Download from [Releases](../../releases):
 
 | Scenario | What Works | Current Limits |
 | --- | --- | --- |
-| **Webpages & Comments (Edge / Chrome)** | Saves comments, passages, or images/GIFs; switches back or reopens the page and scrolls to the spot | Standard web pages only; complex layouts fall back to the page URL with your saved snapshot |
+| **Webpages & Comments (Edge / Chrome)** | Saves comments, passages, or images/GIFs; switches back or reopens the page and scrolls to the spot | Pages with heavy dynamic loading may open at the top, with your saved snapshot for reference |
 | **Video Timestamps** | Resumes right where you left off, whether the tab is still open or reopened later | Start playback before warding; players without autoplay or seek controls fall back to the page with a timestamp note |
 | **Desktop Apps & Local Files** | Brings back the original app window; highlights the exact file in File Explorer | Doesn't read internal feeds inside closed-source desktop clients (use the web version for comments) |
 | **Control Ward Groups** | Restores multiple tabs, files, and windows together with their regular window bounds | Doesn't preserve unsaved drafts, login sessions, or cross-virtual-desktop states |
