@@ -14,13 +14,13 @@ try {
   $stage = Join-Path $work "app"
   $src = Join-Path $work "src"
   New-Item -ItemType Directory -Path "$stage/extension","$src/tests" -Force | Out-Null
-  Copy-Item bin/release/CtrlWard.exe,README.md,README.en.md,LICENSE,THIRD-PARTY.txt -Destination $stage
+  Copy-Item bin/release/CtrlWard.exe,README.md,README.zh-CN.md,LICENSE,THIRD-PARTY.txt -Destination $stage
   Copy-Item bin/sdk/LICENSE.txt -Destination "$stage/WebView2-LICENSE.txt"
   Copy-Item bin/sdk/NOTICE.txt -Destination "$stage/WebView2-NOTICE.txt"
   Copy-Item extension/* -Destination "$stage/extension/" -Recurse -Force
   Compress-Archive -Force -Path "$stage/*" -DestinationPath "$dest/CtrlWard-portable.zip"
   Compress-Archive -Force -Path extension,LICENSE,THIRD-PARTY.txt -DestinationPath "$dest/CtrlWard-extension.zip"
-  Copy-Item *.cpp,*.h,*.html,*.cmd,*.ps1,*.wxs,*.rc,*.ico,README.md,README.en.md,LICENSE,THIRD-PARTY.txt -Destination $src
+  Copy-Item *.cpp,*.h,*.html,*.cmd,*.ps1,*.wxs,*.rc,*.ico,README.md,README.zh-CN.md,LICENSE,THIRD-PARTY.txt -Destination $src
   Copy-Item assets,tools,extension -Destination $src -Recurse -Force
   Copy-Item tests/*.py,tests/*.cpp,tests/*.js -Destination "$src/tests"
   Compress-Archive -Path "$src/*" -DestinationPath "$dest/CtrlWard-source.zip" -Force
