@@ -1,5 +1,6 @@
 $ErrorActionPreference = 'Stop'
-Set-Location -LiteralPath $PSScriptRoot
+$root = Split-Path -Parent $PSScriptRoot
+Set-Location -LiteralPath $root
 if (!(Test-Path bin/sdk/wix/candle.exe)) {
   Invoke-WebRequest -UseBasicParsing https://github.com/wixtoolset/wix3/releases/download/wix3141rtm/wix314-binaries.zip -OutFile bin/sdk/wix.zip
   if ((Get-FileHash bin/sdk/wix.zip).Hash -ne '6AC824E1642D6F7277D0ED7EA09411A508F6116BA6FAE0AA5F2C7DAA2FF43D31'){throw 'WiX checksum'}
@@ -9,7 +10,7 @@ $ver = ([xml](Get-Content -LiteralPath "$PSScriptRoot/setup.wxs")).Wix.Product.V
 $dest="dist/v$ver"
 New-Item -ItemType Directory -Force $dest | Out-Null
 # Fresh staging prevents removed assets and local design notes leaking into releases.
-$work = Join-Path "$PSScriptRoot/bin" ("pack-" + [guid]::NewGuid().ToString("N"))
+$work = Join-Path "$root/bin" ("pack-" + [guid]::NewGuid().ToString("N"))
 try {
   $stage = Join-Path $work "app"
   $src = Join-Path $work "src"
@@ -20,11 +21,11 @@ try {
   Copy-Item extension/* -Destination "$stage/extension/" -Recurse -Force
   Compress-Archive -Force -Path "$stage/*" -DestinationPath "$dest/CtrlWard-portable.zip"
   Compress-Archive -Force -Path extension,LICENSE,THIRD-PARTY.txt -DestinationPath "$dest/CtrlWard-extension.zip"
-  Copy-Item *.cpp,*.h,*.html,*.cmd,*.ps1,*.wxs,*.rc,*.ico,README.md,README.zh-CN.md,LICENSE,THIRD-PARTY.txt -Destination $src
-  Copy-Item assets,tools,extension -Destination $src -Recurse -Force
+  Copy-Item make.cmd,README.md,README.zh-CN.md,LICENSE,THIRD-PARTY.txt,.gitignore -Destination $src
+  Copy-Item src,scripts,assets,extension -Destination $src -Recurse -Force
   Copy-Item tests/*.py,tests/*.cpp,tests/*.js -Destination "$src/tests"
   Compress-Archive -Path "$src/*" -DestinationPath "$dest/CtrlWard-source.zip" -Force
-  & bin/sdk/wix/candle.exe -nologo -arch x64 "-dStageDir=$stage" -out "$work/ward.wixobj" setup.wxs
+  & bin/sdk/wix/candle.exe -nologo -arch x64 "-dStageDir=$stage" -out "$work/ward.wixobj" scripts/setup.wxs
   if($LASTEXITCODE){throw 'candle failed'}
   & bin/sdk/wix/light.exe -nologo -sval -spdb -out "$dest/CtrlWard-x64.msi" "$work/ward.wixobj"
   if($LASTEXITCODE){throw 'light failed'}
@@ -32,7 +33,7 @@ try {
 } finally {
   if (Test-Path -LiteralPath $work) {
     $path = (Resolve-Path -LiteralPath $work).Path
-    if ((Split-Path $path) -eq (Join-Path $PSScriptRoot 'bin') -and (Split-Path $path -Leaf) -match '^pack-[a-f0-9]{32}$') {
+    if ((Split-Path $path) -eq (Join-Path $root 'bin') -and (Split-Path $path -Leaf) -match '^pack-[a-f0-9]{32}$') {
       Remove-Item -LiteralPath $path -Recurse -Force
     }
   }

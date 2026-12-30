@@ -2,7 +2,7 @@ const {JSDOM,VirtualConsole}=require('../bin/ui-tests/node_modules/jsdom')
 const fs=require('fs'),assert=require('assert/strict')
 let receive,sent=[],errors=[],v=new VirtualConsole()
 v.on('jsdomError',e=>{console.error(e.message);errors.push(e)})
-let dom=new JSDOM(fs.readFileSync('desk.html','utf8'),{runScripts:'dangerously',virtualConsole:v,beforeParse(w){
+let dom=new JSDOM(fs.readFileSync('src/desk.html','utf8'),{runScripts:'dangerously',virtualConsole:v,beforeParse(w){
  w.chrome={webview:{postMessage:m=>sent.push(m),addEventListener:(e,f)=>receive=f}}
  w.HTMLDialogElement.prototype.showModal=function(){this.open=true}
  w.HTMLDialogElement.prototype.close=function(){this.open=false}

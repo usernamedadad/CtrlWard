@@ -1,5 +1,5 @@
 // Read only on clients. Tab selection is available only on the isolated test desktop.
-#include "../targets.h"
+#include "../src/targets.h"
 #include <oleacc.h>
 #include <iostream>
 int wmain(int argc,wchar_t** argv) {

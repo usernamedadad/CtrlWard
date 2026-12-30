@@ -1,7 +1,7 @@
 const fs=require('node:fs'),vm=require('node:vm'),assert=require('node:assert/strict'),crypto=require('node:crypto')
 let sent=[],target={},manifest=require('../extension/manifest.json')
 let id=crypto.createHash('sha256').update(Buffer.from(manifest.key,'base64')).digest('hex').slice(0,32).replace(/./g,c=>String.fromCharCode(97+parseInt(c,16)))
-assert(fs.readFileSync('waydata.h','utf8').includes(id))
+assert(fs.readFileSync('src/waydata.h','utf8').includes(id))
 let ctx={navigator:{userAgent:'Edg/159'},chrome:{runtime:{sendNativeMessage:async(_,m)=>{sent.push(m);return {ok:true}}}},document:{querySelectorAll:()=>[target],title:'test'},location:new URL('https://x.com/jack/status/20'),TextEncoder}
 vm.runInNewContext(fs.readFileSync('extension/common.js','utf8'),ctx)
 const url='https://x.com/KhalidKhaleal/status/2117801381105127478'

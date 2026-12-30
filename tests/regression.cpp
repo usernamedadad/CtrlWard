@@ -1,5 +1,5 @@
 #define CTRLWARD_ISOLATED_FIXTURE
-#include "../way.cpp"
+#include "../src/way.cpp"
 #include <iostream>
 #include <cassert>
 

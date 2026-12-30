@@ -27,10 +27,15 @@ Unlike browser bookmarks that pile up endlessly, CtrlWard is built for temporary
 
 Requires **Windows 10 / 11 (64-bit)** with the built-in Microsoft Edge WebView2 Runtime. **No browser extension is needed.**
 
-Download from [Releases](../../releases):
-
-- **Installer**: Run `CtrlWard-x64.msi` and launch CtrlWard from the Start Menu.
-- **Portable**: Extract `CtrlWard-portable.zip` completely and run `CtrlWard.exe`.
+- **One-line install (PowerShell)** — downloads the latest release, verifies SHA-256, installs silently, and launches:
+  ```powershell
+  irm https://raw.githubusercontent.com/usernamedadad/CtrlWard/main/scripts/install.ps1 | iex
+  ```
+- **Manual download** from [Releases](../../releases):
+  - **Installer**: Run `CtrlWard-x64.msi` and launch CtrlWard from the Start Menu.
+  - **Portable**: Extract `CtrlWard-portable.zip` completely and run `CtrlWard.exe`.
+- **Install with an AI Agent**: paste into your agent:
+  > Install CtrlWard from https://github.com/usernamedadad/CtrlWard by downloading the latest `CtrlWard-x64.msi` from GitHub Releases, verifying its SHA-256 against `SHA256.txt`, installing it silently, and launching it.
 
 > Supports **one-click in-app updates** for both Installer and Portable builds while keeping all your wards. Automatic checks can be toggled anytime in **Settings → System**.
 

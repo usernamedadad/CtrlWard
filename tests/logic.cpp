@@ -1,7 +1,7 @@
-#include "../waydata.h"
-#include "../castfx.h"
-#include "../targetbar.h"
-#include "../updater.h"
+#include "../src/waydata.h"
+#include "../src/castfx.h"
+#include "../src/targetbar.h"
+#include "../src/updater.h"
 #include <cassert>
 #include <iostream>
 int main(){

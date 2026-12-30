@@ -8,7 +8,7 @@ with sync_playwright() as pw:
  pg=b.new_page(viewport={'width':1040,'height':640})
  pg.on("pageerror",lambda e:print("ERR",e))
  pg.add_init_script("window.sent=[];window.chrome.webview={postMessage:m=>sent.push(m),addEventListener:(e,f)=>window.rx=d=>f({data:d})}")
- pg.goto(P('desk.html').resolve().as_uri())
+ pg.goto(P('src/desk.html').resolve().as_uri())
  pg.evaluate("a=>rx({assets:a})",assets)
  pg.evaluate('''()=>{const list=['让网页记住上次阅读的位置','下一期视频有更新吗？','第 9 集 · 雨夜','研究资料整理.pdf','设计素材','项目现场'].map((name,i)=>({name,url:i===1?'https://x.com/test/status/111':'https://example.org/'+i,uid:'k'+i,kind:i,items:[],quote:i==1?'下一期视频有更新吗？':'',note:'',at:920,duration:1450,layout:[100,100,900,700],removed:0,created:Date.now()/1000-600,expires:i===5?0:Date.now()/1000+36000}));list[5].items=list.slice(0,2); window.data={list,settings:{theme:'dark',mode:1}};rx(data)}''')
  pg.set_viewport_size({'width':688,'height':445})
@@ -38,5 +38,5 @@ with sync_playwright() as pw:
  print('PASS trash cancel and confirm filtered id')
  b.close()
 if P('bin/release/CtrlWard.exe').exists():
- assert P('desk.html').read_bytes() in P('bin/release/CtrlWard.exe').read_bytes()
+ assert P('src/desk.html').read_bytes() in P('bin/release/CtrlWard.exe').read_bytes()
  print('PASS embedded workbench byte match')

@@ -1,6 +1,6 @@
-#include "../waydata.h"
-#include "../castfx.h"
-#include "../targetbar.h"
+#include "../src/waydata.h"
+#include "../src/castfx.h"
+#include "../src/targetbar.h"
 #include <fstream>
 #include <iostream>
 #include <string>

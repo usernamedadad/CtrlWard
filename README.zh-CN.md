@@ -27,10 +27,15 @@
 
 运行环境：**Windows 10 / 11（64 位）**，依赖系统自带的 Microsoft Edge WebView2 运行时，**无需安装浏览器扩展**。
 
-从 [Releases](../../releases) 选择一种方式：
-
-- **安装版**：运行 `CtrlWard-x64.msi`，安装后从开始菜单打开。
-- **便携版**：将 `CtrlWard-portable.zip` 完整解压后，直接运行 `CtrlWard.exe`。
+- **PowerShell 一行安装**（自动下载最新版、校验 SHA-256、静默安装并启动）：
+  ```powershell
+  irm https://raw.githubusercontent.com/usernamedadad/CtrlWard/main/scripts/install.ps1 | iex
+  ```
+- **手动下载**（前往 [Releases](../../releases)）：
+  - **安装版**：运行 `CtrlWard-x64.msi`，安装后从开始菜单打开。
+  - **便携版**：将 `CtrlWard-portable.zip` 完整解压后，直接运行 `CtrlWard.exe`。
+- **发给 AI Agent 一键安装**：
+  > 帮我安装 Windows 桌面工具 CtrlWard（https://github.com/usernamedadad/CtrlWard）：从最新 GitHub Release 下载 `CtrlWard-x64.msi`，核对 `SHA256.txt` 后静默安装并启动。
 
 > 安装版与便携版均支持在工作台内**一键自动更新**，升级后保留全部眼位；可在「设置 → 系统」随时关闭自动检查。
 
