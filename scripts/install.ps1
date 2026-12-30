@@ -40,7 +40,9 @@ try {
   Invoke-WebRequest -UseBasicParsing -Uri $msiAsset.browser_download_url -OutFile $msiPath -TimeoutSec 120
 
   if ($shaAsset -and (Test-TrustedUrl $shaAsset.browser_download_url)) {
-    $shaText = (Invoke-WebRequest -UseBasicParsing -Uri $shaAsset.browser_download_url -TimeoutSec 30).Content
+    $shaPath = Join-Path $tmp 'SHA256.txt'
+    Invoke-WebRequest -UseBasicParsing -Uri $shaAsset.browser_download_url -OutFile $shaPath -TimeoutSec 30
+    $shaText = Get-Content -LiteralPath $shaPath -Raw
     $expected = $null
     foreach ($line in ($shaText -split "`r?`n")) {
       if ($line -match '^\s*([0-9a-fA-F]{64})\s+\*?CtrlWard-x64\.msi\s*$') {
@@ -48,11 +50,10 @@ try {
         break
       }
     }
-    if ($expected) {
-      $actual = Get-Sha256Hex $msiPath
-      if ($actual -ne $expected) { throw "SHA-256 mismatch (expected $expected, got $actual)." }
-      Write-Host 'SHA-256 verified.' -ForegroundColor Green
-    }
+    if (-not $expected) { throw 'Could not find CtrlWard-x64.msi entry in SHA256.txt.' }
+    $actual = Get-Sha256Hex $msiPath
+    if ($actual -ne $expected) { throw "SHA-256 mismatch (expected $expected, got $actual)." }
+    Write-Host 'SHA-256 verified.' -ForegroundColor Green
   }
 
   Get-Process -Name 'CtrlWard' -ErrorAction SilentlyContinue | Stop-Process -Force -ErrorAction SilentlyContinue
