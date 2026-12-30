@@ -31,9 +31,9 @@ Requires **Windows 10 / 11 (64-bit)** with the built-in Microsoft Edge WebView2 
   ```powershell
   irm https://raw.githubusercontent.com/usernamedadad/CtrlWard/main/scripts/install.ps1 | iex
   ```
-- **Manual download** from [Releases](../../releases):
-  - **Installer**: Run `CtrlWard-x64.msi` and launch CtrlWard from the Start Menu.
-  - **Portable**: Extract `CtrlWard-portable.zip` completely and run `CtrlWard.exe`.
+- **Direct download** (always latest, or browse all [Releases](../../releases)):
+  - **Installer**: Download and run [`CtrlWard-x64.msi`](https://github.com/usernamedadad/CtrlWard/releases/latest/download/CtrlWard-x64.msi) (creates Desktop & Start Menu shortcuts).
+  - **Portable**: Download [`CtrlWard-portable.zip`](https://github.com/usernamedadad/CtrlWard/releases/latest/download/CtrlWard-portable.zip), extract completely, and run `CtrlWard.exe`.
 - **Install with an AI Agent**: paste into your agent:
   > Install CtrlWard from https://github.com/usernamedadad/CtrlWard by downloading the latest `CtrlWard-x64.msi` from GitHub Releases, verifying its SHA-256 against `SHA256.txt`, installing it silently, and launching it.
 

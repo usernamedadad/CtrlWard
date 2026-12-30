@@ -31,9 +31,9 @@
   ```powershell
   irm https://raw.githubusercontent.com/usernamedadad/CtrlWard/main/scripts/install.ps1 | iex
   ```
-- **手动下载**（前往 [Releases](../../releases)）：
-  - **安装版**：运行 `CtrlWard-x64.msi`，安装后从开始菜单打开。
-  - **便携版**：将 `CtrlWard-portable.zip` 完整解压后，直接运行 `CtrlWard.exe`。
+- **直接下载**（始终为最新版，也可查看全部 [Releases](../../releases)）：
+  - **安装版**：点击下载 [`CtrlWard-x64.msi`](https://github.com/usernamedadad/CtrlWard/releases/latest/download/CtrlWard-x64.msi) 并运行（自动创建桌面与开始菜单快捷方式）。
+  - **便携版**：点击下载 [`CtrlWard-portable.zip`](https://github.com/usernamedadad/CtrlWard/releases/latest/download/CtrlWard-portable.zip)，完整解压后直接运行 `CtrlWard.exe`。
 - **发给 AI Agent 一键安装**：
   > 帮我安装 Windows 桌面工具 CtrlWard（https://github.com/usernamedadad/CtrlWard）：从最新 GitHub Release 下载 `CtrlWard-x64.msi`，核对 `SHA256.txt` 后静默安装并启动。
 
