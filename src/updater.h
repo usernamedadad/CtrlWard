@@ -209,14 +209,16 @@ inline std::string sha256FileHex(const std::filesystem::path& filePath) {
     return hex;
 }
 
-inline bool httpGet(
+inline bool httpGetOnce(
     const std::wstring& startUrl,
     std::vector<unsigned char>* outBytes,
     const std::filesystem::path* outFile,
     std::function<void(int64_t, int64_t)> onProgress,
     const std::atomic<bool>& cancelled,
-    std::string& errOut)
+    std::string& errOut,
+    bool& retryable)
 {
+    retryable = true;
     std::wstring url = startUrl;
     std::wstring ua = L"CtrlWard/" + std::wstring(APP_VERSION, APP_VERSION + std::char_traits<char>::length(APP_VERSION));
     HINTERNET session = WinHttpOpen(ua.c_str(), WINHTTP_ACCESS_TYPE_AUTOMATIC_PROXY, WINHTTP_NO_PROXY_NAME, WINHTTP_NO_PROXY_BYPASS, 0);
@@ -226,7 +228,7 @@ inline bool httpGet(
 
     bool success = false;
     for (int hop = 0; hop < 6 && !cancelled.load(); ++hop) {
-        if (!isAllowedUpdateUrl(url)) { errOut = "更新地址不受信任"; break; }
+        if (!isAllowedUpdateUrl(url)) { errOut = "更新地址不受信任"; retryable = false; break; }
         URL_COMPONENTS uc{};
         uc.dwStructSize = sizeof(uc);
         wchar_t host[256]{};
@@ -277,6 +279,7 @@ inline bool httpGet(
 
         if (status != 200) {
             WinHttpCloseHandle(req); WinHttpCloseHandle(conn);
+            if (status == 403 || status == 404 || status == 429) retryable = false;
             errOut = (status == 403 || status == 429) ? "GitHub 接口访问受限，请稍后重试" : "获取更新失败 (HTTP " + std::to_string(status) + ")";
             break;
         }
@@ -331,6 +334,23 @@ inline bool httpGet(
 
     WinHttpCloseHandle(session);
     return success;
+}
+
+inline bool httpGet(
+    const std::wstring& startUrl,
+    std::vector<unsigned char>* outBytes,
+    const std::filesystem::path* outFile,
+    std::function<void(int64_t, int64_t)> onProgress,
+    const std::atomic<bool>& cancelled,
+    std::string& errOut)
+{
+    for (int attempt = 0; attempt < 3 && !cancelled.load(); ++attempt) {
+        bool retryable = false;
+        if (httpGetOnce(startUrl, outBytes, outFile, onProgress, cancelled, errOut, retryable)) return true;
+        if (!retryable || cancelled.load() || attempt == 2) return false;
+        for (int s = 0; s < 15 && !cancelled.load(); ++s) Sleep(100);
+    }
+    return false;
 }
 
 inline bool extractZipNative(const std::filesystem::path& zipPath, const std::filesystem::path& destDir) {

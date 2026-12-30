@@ -22,9 +22,41 @@ function Get-Sha256Hex([string]$Path) {
   }
 }
 
+function Invoke-ApiWithRetry([string]$Url, [hashtable]$Headers, [int]$Attempts = 4) {
+  for ($i = 1; $i -le $Attempts; $i++) {
+    try {
+      return Invoke-RestMethod -Uri $Url -Headers $Headers -TimeoutSec 20
+    } catch {
+      if ($i -ge $Attempts) { throw }
+      Write-Host "Retrying GitHub API ($i/$Attempts)..." -ForegroundColor Yellow
+      Start-Sleep -Seconds 2
+    }
+  }
+}
+
+function Download-WithRetry([string]$Url, [string]$OutFile, [int]$Attempts = 5) {
+  if (-not (Test-TrustedUrl $Url)) { throw "Untrusted download URL: $Url" }
+  $curl = Join-Path $env:SystemRoot 'System32\curl.exe'
+  if (Test-Path -LiteralPath $curl) {
+    & $curl -fSL --retry $Attempts --retry-delay 2 --retry-all-errors --connect-timeout 15 --max-time 180 -C - -A 'CtrlWard-Installer' -o $OutFile $Url
+    if ($LASTEXITCODE -eq 0 -and (Test-Path -LiteralPath $OutFile)) { return }
+    Remove-Item -LiteralPath $OutFile -Force -ErrorAction SilentlyContinue
+  }
+  for ($i = 1; $i -le $Attempts; $i++) {
+    try {
+      Invoke-WebRequest -UseBasicParsing -Uri $Url -OutFile $OutFile -TimeoutSec 120
+      return
+    } catch {
+      if ($i -ge $Attempts) { throw }
+      Write-Host "Download interrupted, retrying ($i/$Attempts)..." -ForegroundColor Yellow
+      Start-Sleep -Seconds 2
+    }
+  }
+}
+
 Write-Host 'Fetching latest CtrlWard release...' -ForegroundColor Cyan
 $headers = @{ 'User-Agent' = 'CtrlWard-Installer'; 'Accept' = 'application/vnd.github+json' }
-$rel = Invoke-RestMethod -Uri 'https://api.github.com/repos/usernamedadad/CtrlWard/releases/latest' -Headers $headers -TimeoutSec 20
+$rel = Invoke-ApiWithRetry 'https://api.github.com/repos/usernamedadad/CtrlWard/releases/latest' $headers
 $msiAsset = $rel.assets | Where-Object { $_.name -eq 'CtrlWard-x64.msi' } | Select-Object -First 1
 $shaAsset = $rel.assets | Where-Object { $_.name -eq 'SHA256.txt' } | Select-Object -First 1
 if (-not $msiAsset -or -not (Test-TrustedUrl $msiAsset.browser_download_url)) {
@@ -37,11 +69,11 @@ New-Item -ItemType Directory -Path $tmp -Force | Out-Null
 try {
   $msiPath = Join-Path $tmp 'CtrlWard-x64.msi'
   Write-Host "Downloading CtrlWard $($rel.tag_name)..." -ForegroundColor Cyan
-  Invoke-WebRequest -UseBasicParsing -Uri $msiAsset.browser_download_url -OutFile $msiPath -TimeoutSec 120
+  Download-WithRetry $msiAsset.browser_download_url $msiPath
 
   if ($shaAsset -and (Test-TrustedUrl $shaAsset.browser_download_url)) {
     $shaPath = Join-Path $tmp 'SHA256.txt'
-    Invoke-WebRequest -UseBasicParsing -Uri $shaAsset.browser_download_url -OutFile $shaPath -TimeoutSec 30
+    Download-WithRetry $shaAsset.browser_download_url $shaPath
     $shaText = Get-Content -LiteralPath $shaPath -Raw
     $expected = $null
     foreach ($line in ($shaText -split "`r?`n")) {
