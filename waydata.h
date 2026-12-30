@@ -71,7 +71,7 @@ Ward decode(const J& a,bool defaultStay=false){
     for(auto& x:a.at("items"))w.items.push_back(decode(x,w.stay));return w;
 }
 Book book;
-J cfg={{"hours",24},{"map",0},{"mapStyle","glass"},{"alpha",94},{"skinAlpha",96},{"wardScale",100},{"mode",0},{"vfxOnly",false},{"sound",true},{"soundMode","native"},{"cast",true},{"capture",true},{"shotDir",""},{"fullscreen",true},{"layout",true},{"start",false},{"extension",false},{"x",-32000},{"y",-32000},{"size",100},{"keys",{87,71,82,74,86,80}},{"mods",{0,0,0,0,0,0}},{"wardSkin","default"},{"greenPreset","default"},{"redPreset","default"},{"customSkins",J::array()},{"theme","dark"}};
+J cfg={{"hours",24},{"map",0},{"mapStyle","glass"},{"alpha",94},{"skinAlpha",96},{"wardScale",100},{"mode",0},{"vfxOnly",false},{"sound",true},{"soundMode","native"},{"cast",true},{"capture",true},{"shotDir",""},{"fullscreen",true},{"autoUpdateCheck",true},{"layout",true},{"start",false},{"extension",false},{"x",-32000},{"y",-32000},{"size",100},{"keys",{87,71,82,74,86,80}},{"mods",{0,0,0,0,0,0}},{"wardSkin","default"},{"greenPreset","default"},{"redPreset","default"},{"customSkins",J::array()},{"theme","dark"}};
 fs::path defaultShotsDir(){
     if(testing)return home()/L"shots";
     if(labMode){auto d=home()/L"shots";fs::create_directories(d);return d;}

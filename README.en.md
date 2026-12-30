@@ -32,6 +32,8 @@ Download from [Releases](../../releases):
 - **Installer**: Run `CtrlWard-x64.msi` and launch CtrlWard from the Start Menu.
 - **Portable**: Extract `CtrlWard-portable.zip` completely and run `CtrlWard.exe`.
 
+> Built-in **one-click auto-update**: when a new release is published, the workbench prompts you to update directly in-app (downloads, verifies SHA-256, silently upgrades both MSI and Portable installs, and relaunches automatically while preserving all wards). You can also check manually or turn off startup checks in **Settings → System**.
+
 ### Default Hotkeys
 
 | Hotkey | Action |
@@ -58,7 +60,8 @@ Download from [Releases](../../releases):
 
 CtrlWard requires no account and never uploads your wards:
 
-- Saved ward records are stored locally and encrypted under your current Windows user account.
+- Saved ward records are stored locally and encrypted under your current Windows user account and are never uploaded.
+- Network access is only used to query GitHub Releases when **Auto-check for updates on startup** is enabled or when you click **Check for updates** (can be turned off anytime in **Settings → System**).
 - When **Snapshot Capture** is enabled, a small region around the cursor is saved as a **standard unencrypted PNG** (default: `%LOCALAPPDATA%\CtrlWard\shots`). You can change the folder or turn snapshots off anytime in **Settings → General**.
 - Avoid dropping wards or taking snapshots on pages containing passwords, payments, or other sensitive information.
 

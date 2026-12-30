@@ -1,7 +1,9 @@
 #include "waydata.h"
 #include "tracker.h"
+#include "updater.h"
 #include <atomic>
 #include <future>
+updater::Manager appUpdater;
 HWND hub, panel, mapWin, mapPreview, wardPop, layer, tip, flash;
 string pendingSelectUid, pendingAppendUid, editingUid;
 struct PersistentHit { HWND hwnd; POINT pt; bool isTrue; int idx; bool matched; int member=-1; };
@@ -1073,11 +1075,19 @@ void command(J req) {
     if (op == "ready") {
         send({{"assets", assets::webAssets()}});
         update();
+        send({{"updateState", appUpdater.stateJson()}});
         if (panel) send({{"winState", {{"maximized", (bool)IsZoomed(panel)}, {"active", GetForegroundWindow() == panel}}}});
         if (int pendingSelectWard=wardIndex(pendingSelectUid); pendingSelectWard>=0) {
             send({{"selectWard", pendingSelectWard}});
             pendingSelectUid.clear();
         }
+        return;
+    }
+    if (op == "checkUpdate") { appUpdater.checkNow(false); return; }
+    if (op == "installUpdate") { appUpdater.startInstall(binary()); return; }
+    if (op == "openReleases") {
+        auto url = wide(appUpdater.releaseUrl());
+        if (updater::isAllowedUpdateUrl(url)) ShellExecuteW(nullptr, L"open", url.c_str(), nullptr, nullptr, SW_SHOWNORMAL);
         return;
     }
     if (op == "winMin") { if (panel) ShowWindow(panel, SW_MINIMIZE); return; }
@@ -2539,6 +2549,14 @@ LRESULT route(HWND h, UINT m, WPARAM a, LPARAM b) {
         return 0;
     }
     case WM_APP + 40: chooseShotDir(); return 0;
+    case updater::WM_UPDATE_STATE: {
+        if (web) send({{"updateState", appUpdater.stateJson()}});
+        if (appUpdater.isInstalling()) {
+            flushPendingCfgWrite();
+            PostQuitMessage(0);
+        }
+        return 0;
+    }
     case fxvsync::WM_FX_VSYNC: fxvsync::pendingPost.store(false); tickFX(); return 0;
     case WM_COPYDATA: {
         auto msg = (COPYDATASTRUCT*)b;
@@ -2686,6 +2704,11 @@ LRESULT route(HWND h, UINT m, WPARAM a, LPARAM b) {
         }
         if (a == 10 && testing) { KillTimer(hub, 10); closePanel(); return 0; }
         if (a == 11 && testing) { PostQuitMessage(0); return 0; }
+        if (a == 12) {
+            KillTimer(hub, 12);
+            if (!testing && !labMode && cfg.value("autoUpdateCheck", true)) appUpdater.checkNow(true);
+            return 0;
+        }
         if (a == 3) { checkCue(); return 0; }
         if (a == 2) { ShowWindow(tip, SW_HIDE); KillTimer(hub, a); return 0; }
         if (a == 4) {
@@ -2711,6 +2734,18 @@ LRESULT CALLBACK handler(HWND h, UINT m, WPARAM a, LPARAM b) {
 }
 
 int WINAPI wWinMain(HINSTANCE inst, HINSTANCE, PWSTR arg, int) {
+    {
+        int argc = 0;
+        if (auto* argv = CommandLineToArgvW(GetCommandLineW(), &argc)) {
+            bool isApply = (argc >= 2 && wcscmp(argv[1], L"--apply-update") == 0);
+            if (isApply) {
+                int rc = updater::runApplyUpdate(argc, argv);
+                LocalFree(argv);
+                return rc;
+            }
+            LocalFree(argv);
+        }
+    }
     if (wstring(arg).find(origin) != wstring::npos) return bridge(wstring(arg).find(L"--lab-bridge") != wstring::npos);
     testing = wstring(arg) == L"--test";
     labMode = wstring(arg) == L"--lab";
@@ -2781,6 +2816,11 @@ int WINAPI wWinMain(HINSTANCE inst, HINSTANCE, PWSTR arg, int) {
 
     update(); shortcuts();
     syncContentTracker();
+    appUpdater.init(hub, binary());
+    if (!testing && !labMode) {
+        thread([]() { updater::cleanupOldTempDirs(); }).detach();
+        if (cfg.value("autoUpdateCheck", true)) SetTimer(hub, 12, 6000, nullptr);
+    }
     SetTimer(hub, 1, 8000, nullptr);
     SetTimer(hub, 4, 2000, nullptr);
     refreshPollTimer();
@@ -2789,6 +2829,7 @@ int WINAPI wWinMain(HINSTANCE inst, HINSTANCE, PWSTR arg, int) {
 
     MSG msg;
     while (GetMessage(&msg, nullptr, 0, 0) > 0) { TranslateMessage(&msg); DispatchMessage(&msg); }
+    appUpdater.stop();
     if (!testing) content_tracker::stop();
     closeTrackTargetsSharedMem();
     if (hookFg)   UnhookWinEvent(hookFg);

@@ -5,7 +5,8 @@ if (!(Test-Path bin/sdk/wix/candle.exe)) {
   if ((Get-FileHash bin/sdk/wix.zip).Hash -ne '6AC824E1642D6F7277D0ED7EA09411A508F6116BA6FAE0AA5F2C7DAA2FF43D31'){throw 'WiX checksum'}
   Expand-Archive bin/sdk/wix.zip bin/sdk/wix -Force
 }
-$dest="dist/v1.0.0"
+$ver = ([xml](Get-Content -LiteralPath "$PSScriptRoot/setup.wxs")).Wix.Product.Version
+$dest="dist/v$ver"
 New-Item -ItemType Directory -Force $dest | Out-Null
 # Fresh staging prevents removed assets and local design notes leaking into releases.
 $work = Join-Path "$PSScriptRoot/bin" ("pack-" + [guid]::NewGuid().ToString("N"))

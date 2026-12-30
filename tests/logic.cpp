@@ -1,6 +1,7 @@
 #include "../waydata.h"
 #include "../castfx.h"
 #include "../targetbar.h"
+#include "../updater.h"
 #include <cassert>
 #include <iostream>
 int main(){
@@ -170,6 +171,47 @@ int main(){
     assert(failed && fs::exists(photo));fs::remove(dir/L"data.new");
     readDB();assert(book.size()==1);
     retireShots(book[0]);book.clear();writeDB();assert(!fs::exists(photo));
+    // Auto-updater SemVer, URL allowlist, SHA-256 parser, BCrypt hashing, and release JSON parsing
+    assert(updater::isNewerVersion("1.0.1", "v1.0.2"));
+    assert(updater::isNewerVersion("1.0.1", "1.1.0"));
+    assert(updater::isNewerVersion("1.9.9", "2.0.0"));
+    assert(!updater::isNewerVersion("1.0.1", "v1.0.1"));
+    assert(!updater::isNewerVersion("1.0.2", "v1.0.1"));
+    assert(!updater::isNewerVersion("1.0.1", "v1.0.2-beta.1"));
+    assert(updater::isAllowedUpdateUrl(L"https://api.github.com/repos/usernamedadad/CtrlWard/releases/latest"));
+    assert(updater::isAllowedUpdateUrl(L"https://github.com/usernamedadad/CtrlWard/releases/download/v1.0.2/CtrlWard-x64.msi"));
+    assert(updater::isAllowedUpdateUrl(L"https://objects.githubusercontent.com/github-production-release-asset/123"));
+    assert(!updater::isAllowedUpdateUrl(L"http://github.com/usernamedadad/CtrlWard/releases"));
+    assert(!updater::isAllowedUpdateUrl(L"https://evil-github.com/CtrlWard-x64.msi"));
+    assert(!updater::isAllowedUpdateUrl(L"https://github.com.evil.org/CtrlWard-x64.msi"));
+    const string shaSample =
+        "9C8D189F7E2F93E9DA20EDAD6C12B34579DF03FD1873BA9F607BA8013AD3158A  CtrlWard-x64.msi\r\n"
+        "898F03CCC0E3FAA75B2F8099DADE533BFC0F0E8F53832D791DE47A1663663CF0  CtrlWard-portable.zip\n";
+    assert(updater::parseSha256ForAsset(shaSample, "CtrlWard-x64.msi") == "9c8d189f7e2f93e9da20edad6c12b34579df03fd1873ba9f607ba8013ad3158a");
+    assert(updater::parseSha256ForAsset(shaSample, "CtrlWard-portable.zip") == "898f03ccc0e3faa75b2f8099dade533bfc0f0e8f53832d791de47a1663663cf0");
+    assert(updater::parseSha256ForAsset(shaSample, "missing.zip").empty());
+    auto shaTestFile = dir / L"hash.txt";
+    { ofstream f(shaTestFile, ios::binary); f << "abc"; }
+    assert(updater::sha256FileHex(shaTestFile) == "ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad");
+    assert(fs::remove(shaTestFile));
+    updater::ReleaseInfo rel;
+    J fakeRel = {
+        {"tag_name", "v1.0.2"},
+        {"draft", false},
+        {"prerelease", false},
+        {"html_url", "https://github.com/usernamedadad/CtrlWard/releases/tag/v1.0.2"},
+        {"body", "Bug fixes"},
+        {"assets", J::array({
+            {{"name", "CtrlWard-x64.msi"}, {"size", 6160384}, {"browser_download_url", "https://github.com/usernamedadad/CtrlWard/releases/download/v1.0.2/CtrlWard-x64.msi"}},
+            {{"name", "CtrlWard-portable.zip"}, {"size", 6068351}, {"browser_download_url", "https://github.com/usernamedadad/CtrlWard/releases/download/v1.0.2/CtrlWard-portable.zip"}},
+            {{"name", "SHA256.txt"}, {"size", 350}, {"browser_download_url", "https://github.com/usernamedadad/CtrlWard/releases/download/v1.0.2/SHA256.txt"}},
+            {{"name", "evil.msi"}, {"size", 10}, {"browser_download_url", "https://evil.example/evil.msi"}}
+        })}
+    };
+    assert(updater::parseReleaseJson(fakeRel, rel) && rel.version == "1.0.2" && !rel.msiUrl.empty() && !rel.portableUrl.empty() && !rel.shaUrl.empty());
+    fakeRel["prerelease"] = true;
+    assert(!updater::parseReleaseJson(fakeRel, rel));
+
     assert(fs::remove(dir/L"data.bin"));fs::current_path(old);fs::remove(dir);
-    cout<<"PASS data, privacy, settings, permanent groups, expiry, trash, URL"<<endl;
+    cout<<"PASS data, privacy, settings, permanent groups, expiry, trash, URL, updater"<<endl;
 }

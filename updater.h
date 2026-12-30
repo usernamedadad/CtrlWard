@@ -1,0 +1,707 @@
+#pragma once
+#include <windows.h>
+#include <winhttp.h>
+#include <bcrypt.h>
+#include <shlobj.h>
+#include <atomic>
+#include <cctype>
+#include <chrono>
+#include <filesystem>
+#include <fstream>
+#include <functional>
+#include <mutex>
+#include <string>
+#include <thread>
+#include <vector>
+#include <json.hpp>
+
+namespace updater {
+
+constexpr const char* APP_VERSION = "1.0.1";
+constexpr const wchar_t* REPO_OWNER = L"usernamedadad";
+constexpr const wchar_t* REPO_NAME = L"CtrlWard";
+constexpr const wchar_t* RELEASES_PAGE = L"https://github.com/usernamedadad/CtrlWard/releases";
+constexpr const wchar_t* LATEST_API_URL = L"https://api.github.com/repos/usernamedadad/CtrlWard/releases/latest";
+constexpr UINT WM_UPDATE_STATE = WM_APP + 43;
+
+struct SemVer {
+    int major = 0, minor = 0, patch = 0;
+    bool valid = false;
+};
+
+inline SemVer parseSemVer(const std::string& raw) {
+    size_t i = 0;
+    while (i < raw.size() && std::isspace((unsigned char)raw[i])) ++i;
+    if (i < raw.size() && (raw[i] == 'v' || raw[i] == 'V')) ++i;
+    size_t end = raw.size();
+    while (end > i && std::isspace((unsigned char)raw[end - 1])) --end;
+    std::string s = raw.substr(i, end - i);
+    if (s.empty() || s.find('-') != std::string::npos || s.find('+') != std::string::npos) return {};
+    int parts[3] = {0, 0, 0};
+    int idx = 0;
+    size_t pos = 0;
+    while (pos < s.size()) {
+        if (idx >= 3) return {};
+        size_t dot = s.find('.', pos);
+        std::string tok = (dot == std::string::npos) ? s.substr(pos) : s.substr(pos, dot - pos);
+        if (tok.empty() || tok.size() > 6) return {};
+        for (char c : tok) if (!std::isdigit((unsigned char)c)) return {};
+        parts[idx++] = std::stoi(tok);
+        if (dot == std::string::npos) break;
+        pos = dot + 1;
+        if (pos == s.size()) return {};
+    }
+    if (idx < 2) return {};
+    return {parts[0], parts[1], parts[2], true};
+}
+
+inline bool isNewerVersion(const std::string& current, const std::string& candidate) {
+    auto a = parseSemVer(current), b = parseSemVer(candidate);
+    if (!a.valid || !b.valid) return false;
+    if (b.major != a.major) return b.major > a.major;
+    if (b.minor != a.minor) return b.minor > a.minor;
+    return b.patch > a.patch;
+}
+
+inline std::wstring lowerWide(std::wstring s) {
+    for (auto& c : s) c = (wchar_t)towlower(c);
+    return s;
+}
+
+inline std::string lowerAscii(std::string s) {
+    for (auto& c : s) c = (char)std::tolower((unsigned char)c);
+    return s;
+}
+
+inline bool isAllowedUpdateUrl(const std::wstring& url) {
+    if (url.empty() || url.size() > 2048) return false;
+    URL_COMPONENTS uc{};
+    uc.dwStructSize = sizeof(uc);
+    wchar_t host[256]{};
+    uc.lpszHostName = host;
+    uc.dwHostNameLength = 256;
+    if (!WinHttpCrackUrl(url.c_str(), (DWORD)url.size(), 0, &uc)) return false;
+    if (uc.nScheme != INTERNET_SCHEME_HTTPS) return false;
+    std::wstring h = lowerWide(std::wstring(host, uc.dwHostNameLength));
+    if (h == L"github.com" || h == L"api.github.com") return true;
+    const std::wstring suffix = L".githubusercontent.com";
+    return h.size() > suffix.size() && h.compare(h.size() - suffix.size(), suffix.size(), suffix) == 0;
+}
+
+inline std::string parseSha256ForAsset(const std::string& shaText, const std::string& assetName) {
+    std::string target = lowerAscii(assetName);
+    size_t pos = 0;
+    while (pos < shaText.size()) {
+        size_t eol = shaText.find('\n', pos);
+        std::string line = (eol == std::string::npos) ? shaText.substr(pos) : shaText.substr(pos, eol - pos);
+        pos = (eol == std::string::npos) ? shaText.size() : eol + 1;
+        while (!line.empty() && (line.back() == '\r' || line.back() == ' ' || line.back() == '\t')) line.pop_back();
+        if (line.size() < 66) continue;
+        std::string hash = line.substr(0, 64);
+        bool hexOk = true;
+        for (char c : hash) if (!std::isxdigit((unsigned char)c)) { hexOk = false; break; }
+        if (!hexOk) continue;
+        size_t namePos = 64;
+        while (namePos < line.size() && (line[namePos] == ' ' || line[namePos] == '\t' || line[namePos] == '*')) ++namePos;
+        if (namePos >= line.size()) continue;
+        std::string name = lowerAscii(line.substr(namePos));
+        if (name == target) return lowerAscii(hash);
+    }
+    return {};
+}
+
+struct ReleaseInfo {
+    std::string version;
+    std::string tag;
+    std::string htmlUrl;
+    std::string notes;
+    std::string msiUrl;
+    std::string portableUrl;
+    std::string shaUrl;
+    int64_t msiSize = 0;
+    int64_t portableSize = 0;
+};
+
+inline bool parseReleaseJson(const nlohmann::json& j, ReleaseInfo& out) {
+    if (!j.is_object()) return false;
+    if (j.value("draft", false) || j.value("prerelease", false)) return false;
+    std::string tag = j.value("tag_name", "");
+    auto sv = parseSemVer(tag);
+    if (!sv.valid) return false;
+    ReleaseInfo info;
+    info.tag = tag;
+    info.version = std::to_string(sv.major) + "." + std::to_string(sv.minor) + "." + std::to_string(sv.patch);
+    info.htmlUrl = j.value("html_url", "");
+    if (!info.htmlUrl.empty()) {
+        std::wstring wurl(info.htmlUrl.begin(), info.htmlUrl.end());
+        if (!isAllowedUpdateUrl(wurl)) info.htmlUrl.clear();
+    }
+    if (info.htmlUrl.empty()) info.htmlUrl = "https://github.com/usernamedadad/CtrlWard/releases";
+    info.notes = j.value("body", "");
+    if (info.notes.size() > 1600) info.notes.resize(1600);
+    if (j.contains("assets") && j["assets"].is_array()) {
+        for (const auto& a : j["assets"]) {
+            if (!a.is_object()) continue;
+            std::string name = lowerAscii(a.value("name", ""));
+            std::string dl = a.value("browser_download_url", "");
+            int64_t sz = a.value("size", (int64_t)0);
+            if (dl.empty()) continue;
+            std::wstring wdl(dl.begin(), dl.end());
+            if (!isAllowedUpdateUrl(wdl)) continue;
+            if (name == "ctrlward-x64.msi") { info.msiUrl = dl; info.msiSize = sz; }
+            else if (name == "ctrlward-portable.zip") { info.portableUrl = dl; info.portableSize = sz; }
+            else if (name == "sha256.txt") { info.shaUrl = dl; }
+        }
+    }
+    out = std::move(info);
+    return true;
+}
+
+inline std::filesystem::path msiInstallDir() {
+    PWSTR p = nullptr;
+    std::filesystem::path res;
+    if (SUCCEEDED(SHGetKnownFolderPath(FOLDERID_LocalAppData, 0, nullptr, &p)) && p) {
+        res = std::filesystem::path(p) / L"Programs" / L"CtrlWard";
+        CoTaskMemFree(p);
+    }
+    return res;
+}
+
+inline bool isMsiInstalled(const std::filesystem::path& exePath) {
+    DWORD installed = 0, sz = sizeof(installed);
+    if (RegGetValueW(HKEY_CURRENT_USER, L"Software\\CtrlWard", L"Installed", RRF_RT_REG_DWORD, nullptr, &installed, &sz) != ERROR_SUCCESS || installed != 1)
+        return false;
+    auto dir = msiInstallDir();
+    if (dir.empty()) return false;
+    std::error_code ec;
+    auto normExeDir = lowerWide(std::filesystem::weakly_canonical(exePath.parent_path(), ec).wstring());
+    auto normMsiDir = lowerWide(std::filesystem::weakly_canonical(dir, ec).wstring());
+    return !normExeDir.empty() && normExeDir == normMsiDir;
+}
+
+inline std::string sha256FileHex(const std::filesystem::path& filePath) {
+    BCRYPT_ALG_HANDLE alg = nullptr;
+    BCRYPT_HASH_HANDLE hash = nullptr;
+    if (!BCRYPT_SUCCESS(BCryptOpenAlgorithmProvider(&alg, BCRYPT_SHA256_ALGORITHM, nullptr, 0))) return {};
+    DWORD objLen = 0, hashLen = 0, cb = 0;
+    std::string hex;
+    if (BCRYPT_SUCCESS(BCryptGetProperty(alg, BCRYPT_OBJECT_LENGTH, (PUCHAR)&objLen, sizeof(objLen), &cb, 0)) &&
+        BCRYPT_SUCCESS(BCryptGetProperty(alg, BCRYPT_HASH_LENGTH, (PUCHAR)&hashLen, sizeof(hashLen), &cb, 0))) {
+        std::vector<UCHAR> obj(objLen), digest(hashLen);
+        if (BCRYPT_SUCCESS(BCryptCreateHash(alg, &hash, obj.data(), objLen, nullptr, 0, 0))) {
+            std::ifstream f(filePath, std::ios::binary);
+            std::vector<char> buf(65536);
+            bool ok = f.good();
+            while (ok && f) {
+                f.read(buf.data(), (std::streamsize)buf.size());
+                auto got = f.gcount();
+                if (got > 0 && !BCRYPT_SUCCESS(BCryptHashData(hash, (PUCHAR)buf.data(), (ULONG)got, 0))) ok = false;
+            }
+            if (ok && BCRYPT_SUCCESS(BCryptFinishHash(hash, digest.data(), hashLen, 0))) {
+                static const char* lut = "0123456789abcdef";
+                hex.reserve(hashLen * 2);
+                for (UCHAR b : digest) { hex.push_back(lut[b >> 4]); hex.push_back(lut[b & 0x0F]); }
+            }
+            BCryptDestroyHash(hash);
+        }
+    }
+    BCryptCloseAlgorithmProvider(alg, 0);
+    return hex;
+}
+
+inline bool httpGet(
+    const std::wstring& startUrl,
+    std::vector<unsigned char>* outBytes,
+    const std::filesystem::path* outFile,
+    std::function<void(int64_t, int64_t)> onProgress,
+    const std::atomic<bool>& cancelled,
+    std::string& errOut)
+{
+    std::wstring url = startUrl;
+    std::wstring ua = L"CtrlWard/" + std::wstring(APP_VERSION, APP_VERSION + std::char_traits<char>::length(APP_VERSION));
+    HINTERNET session = WinHttpOpen(ua.c_str(), WINHTTP_ACCESS_TYPE_AUTOMATIC_PROXY, WINHTTP_NO_PROXY_NAME, WINHTTP_NO_PROXY_BYPASS, 0);
+    if (!session) session = WinHttpOpen(ua.c_str(), WINHTTP_ACCESS_TYPE_DEFAULT_PROXY, WINHTTP_NO_PROXY_NAME, WINHTTP_NO_PROXY_BYPASS, 0);
+    if (!session) { errOut = "网络初始化失败"; return false; }
+    WinHttpSetTimeouts(session, 10000, 10000, 15000, 30000);
+
+    bool success = false;
+    for (int hop = 0; hop < 6 && !cancelled.load(); ++hop) {
+        if (!isAllowedUpdateUrl(url)) { errOut = "更新地址不受信任"; break; }
+        URL_COMPONENTS uc{};
+        uc.dwStructSize = sizeof(uc);
+        wchar_t host[256]{};
+        wchar_t path[2048]{};
+        uc.lpszHostName = host; uc.dwHostNameLength = 256;
+        uc.lpszUrlPath = path; uc.dwUrlPathLength = 2048;
+        if (!WinHttpCrackUrl(url.c_str(), (DWORD)url.size(), 0, &uc)) { errOut = "更新链接无效"; break; }
+        std::wstring hostStr(host, uc.dwHostNameLength);
+        std::wstring pathStr(path, uc.dwUrlPathLength);
+        if (pathStr.empty()) pathStr = L"/";
+
+        HINTERNET conn = WinHttpConnect(session, hostStr.c_str(), uc.nPort ? uc.nPort : INTERNET_DEFAULT_HTTPS_PORT, 0);
+        if (!conn) { errOut = "无法连接 GitHub，请检查网络或代理"; break; }
+        HINTERNET req = WinHttpOpenRequest(conn, L"GET", pathStr.c_str(), nullptr, WINHTTP_NO_REFERER, WINHTTP_DEFAULT_ACCEPT_TYPES, WINHTTP_FLAG_SECURE);
+        if (!req) { WinHttpCloseHandle(conn); errOut = "创建网络请求失败"; break; }
+
+        DWORD redirectPolicy = WINHTTP_OPTION_REDIRECT_POLICY_NEVER;
+        WinHttpSetOption(req, WINHTTP_OPTION_REDIRECT_POLICY, &redirectPolicy, sizeof(redirectPolicy));
+        std::wstring headers = (lowerWide(hostStr) == L"api.github.com")
+            ? L"Accept: application/vnd.github+json\r\nX-GitHub-Api-Version: 2022-11-28\r\n"
+            : L"Accept: */*\r\n";
+        bool sent = WinHttpSendRequest(req, headers.c_str(), (DWORD)headers.size(), WINHTTP_NO_REQUEST_DATA, 0, 0, 0) &&
+                    WinHttpReceiveResponse(req, nullptr);
+        if (!sent) {
+            WinHttpCloseHandle(req); WinHttpCloseHandle(conn);
+            errOut = "连接 GitHub 超时，请检查网络或代理";
+            break;
+        }
+
+        DWORD status = 0, stSz = sizeof(status);
+        WinHttpQueryHeaders(req, WINHTTP_QUERY_STATUS_CODE | WINHTTP_QUERY_FLAG_NUMBER, WINHTTP_HEADER_NAME_BY_INDEX, &status, &stSz, WINHTTP_NO_HEADER_INDEX);
+
+        if (status == 301 || status == 302 || status == 303 || status == 307 || status == 308) {
+            DWORD locLen = 0;
+            WinHttpQueryHeaders(req, WINHTTP_QUERY_LOCATION, WINHTTP_HEADER_NAME_BY_INDEX, nullptr, &locLen, WINHTTP_NO_HEADER_INDEX);
+            std::wstring nextUrl;
+            if (locLen > sizeof(wchar_t)) {
+                nextUrl.resize(locLen / sizeof(wchar_t));
+                if (WinHttpQueryHeaders(req, WINHTTP_QUERY_LOCATION, WINHTTP_HEADER_NAME_BY_INDEX, nextUrl.data(), &locLen, WINHTTP_NO_HEADER_INDEX)) {
+                    while (!nextUrl.empty() && nextUrl.back() == L'\0') nextUrl.pop_back();
+                } else nextUrl.clear();
+            }
+            WinHttpCloseHandle(req); WinHttpCloseHandle(conn);
+            if (nextUrl.empty()) { errOut = "重定向地址为空"; break; }
+            url = nextUrl;
+            continue;
+        }
+
+        if (status != 200) {
+            WinHttpCloseHandle(req); WinHttpCloseHandle(conn);
+            errOut = (status == 403 || status == 429) ? "GitHub 接口访问受限，请稍后重试" : "获取更新失败 (HTTP " + std::to_string(status) + ")";
+            break;
+        }
+
+        int64_t total = 0;
+        wchar_t clBuf[64]{}; DWORD clSz = sizeof(clBuf);
+        if (WinHttpQueryHeaders(req, WINHTTP_QUERY_CONTENT_LENGTH, WINHTTP_HEADER_NAME_BY_INDEX, clBuf, &clSz, WINHTTP_NO_HEADER_INDEX)) {
+            total = _wcstoi64(clBuf, nullptr, 10);
+        }
+
+        std::ofstream file;
+        if (outFile) {
+            file.open(*outFile, std::ios::binary | std::ios::trunc);
+            if (!file) { WinHttpCloseHandle(req); WinHttpCloseHandle(conn); errOut = "无法写入临时更新文件"; break; }
+        }
+        if (outBytes) outBytes->clear();
+
+        std::vector<unsigned char> buf(65536);
+        int64_t done = 0;
+        ULONGLONG lastTick = 0;
+        bool readOk = true;
+        while (!cancelled.load()) {
+            DWORD avail = 0;
+            if (!WinHttpQueryDataAvailable(req, &avail)) { readOk = false; break; }
+            if (avail == 0) break;
+            DWORD toRead = (avail < buf.size()) ? avail : (DWORD)buf.size();
+            DWORD got = 0;
+            if (!WinHttpReadData(req, buf.data(), toRead, &got)) { readOk = false; break; }
+            if (got == 0) break;
+            if (outFile) {
+                file.write((const char*)buf.data(), got);
+                if (!file) { readOk = false; break; }
+            }
+            if (outBytes) {
+                if (outBytes->size() + got > 8 * 1024 * 1024) { readOk = false; break; }
+                outBytes->insert(outBytes->end(), buf.begin(), buf.begin() + got);
+            }
+            done += got;
+            ULONGLONG now = GetTickCount64();
+            if (onProgress && (now - lastTick >= 80 || (total > 0 && done >= total))) {
+                lastTick = now;
+                onProgress(done, total);
+            }
+        }
+        if (outFile) file.close();
+        WinHttpCloseHandle(req); WinHttpCloseHandle(conn);
+        if (cancelled.load()) { errOut = "更新已取消"; break; }
+        if (!readOk || (total > 0 && done < total)) { errOut = "下载中断，请重试"; break; }
+        success = true;
+        break;
+    }
+
+    WinHttpCloseHandle(session);
+    return success;
+}
+
+inline bool extractZipNative(const std::filesystem::path& zipPath, const std::filesystem::path& destDir) {
+    std::error_code ec;
+    std::filesystem::create_directories(destDir, ec);
+    wchar_t sysDir[MAX_PATH]{};
+    GetSystemDirectoryW(sysDir, MAX_PATH);
+    std::filesystem::path tarExe = std::filesystem::path(sysDir) / L"tar.exe";
+    if (!std::filesystem::exists(tarExe, ec)) return false;
+    std::wstring cmd = L"\"" + tarExe.wstring() + L"\" -xf \"" + zipPath.wstring() + L"\" -C \"" + destDir.wstring() + L"\"";
+    STARTUPINFOW si{sizeof(si)};
+    si.dwFlags = STARTF_USESHOWWINDOW;
+    si.wShowWindow = SW_HIDE;
+    PROCESS_INFORMATION pi{};
+    std::vector<wchar_t> cmdBuf(cmd.begin(), cmd.end());
+    cmdBuf.push_back(L'\0');
+    if (!CreateProcessW(tarExe.c_str(), cmdBuf.data(), nullptr, nullptr, FALSE, CREATE_NO_WINDOW, nullptr, nullptr, &si, &pi))
+        return false;
+    DWORD waitRes = WaitForSingleObject(pi.hProcess, 60000);
+    DWORD code = 1;
+    if (waitRes == WAIT_OBJECT_0) GetExitCodeProcess(pi.hProcess, &code);
+    else TerminateProcess(pi.hProcess, 1);
+    CloseHandle(pi.hThread);
+    CloseHandle(pi.hProcess);
+    return code == 0 && std::filesystem::exists(destDir / L"CtrlWard.exe", ec);
+}
+
+inline void launchDetachedExe(const std::filesystem::path& exePath, const std::wstring& args = L"") {
+    std::wstring cmd = L"\"" + exePath.wstring() + L"\"";
+    if (!args.empty()) cmd += L" " + args;
+    STARTUPINFOW si{sizeof(si)};
+    PROCESS_INFORMATION pi{};
+    std::vector<wchar_t> cmdBuf(cmd.begin(), cmd.end());
+    cmdBuf.push_back(L'\0');
+    if (CreateProcessW(exePath.c_str(), cmdBuf.data(), nullptr, nullptr, FALSE, DETACHED_PROCESS | CREATE_NEW_PROCESS_GROUP, nullptr, exePath.parent_path().c_str(), &si, &pi)) {
+        CloseHandle(pi.hThread);
+        CloseHandle(pi.hProcess);
+    }
+}
+
+inline int runApplyUpdate(int argc, wchar_t** argv) {
+    // Args: --apply-update <pid> <msi|portable> <payloadPath> <targetExePath>
+    if (argc < 6) return 1;
+    DWORD parentPid = (DWORD)wcstoul(argv[2], nullptr, 10);
+    std::wstring mode = argv[3];
+    std::filesystem::path payloadPath = argv[4];
+    std::filesystem::path targetExe = argv[5];
+
+    if (parentPid) {
+        if (HANDLE h = OpenProcess(SYNCHRONIZE, FALSE, parentPid)) {
+            WaitForSingleObject(h, 25000);
+            CloseHandle(h);
+        }
+    }
+    Sleep(350);
+
+    std::error_code ec;
+    if (mode == L"msi") {
+        wchar_t sysDir[MAX_PATH]{};
+        GetSystemDirectoryW(sysDir, MAX_PATH);
+        std::filesystem::path msiexec = std::filesystem::path(sysDir) / L"msiexec.exe";
+        std::wstring cmd = L"\"" + msiexec.wstring() + L"\" /i \"" + payloadPath.wstring() + L"\" /qn /norestart";
+        STARTUPINFOW si{sizeof(si)};
+        si.dwFlags = STARTF_USESHOWWINDOW;
+        si.wShowWindow = SW_HIDE;
+        PROCESS_INFORMATION pi{};
+        std::vector<wchar_t> cmdBuf(cmd.begin(), cmd.end());
+        cmdBuf.push_back(L'\0');
+        DWORD code = 1;
+        if (CreateProcessW(msiexec.c_str(), cmdBuf.data(), nullptr, nullptr, FALSE, CREATE_NO_WINDOW, nullptr, nullptr, &si, &pi)) {
+            if (WaitForSingleObject(pi.hProcess, 120000) == WAIT_OBJECT_0) GetExitCodeProcess(pi.hProcess, &code);
+            CloseHandle(pi.hThread);
+            CloseHandle(pi.hProcess);
+        }
+        if (code == 0 || code == 3010) {
+            auto installedExe = msiInstallDir() / L"CtrlWard.exe";
+            auto launchPath = std::filesystem::exists(installedExe, ec) ? installedExe : targetExe;
+            launchDetachedExe(launchPath);
+            return 0;
+        }
+        // Fallback: open MSI UI interactively if silent upgrade failed
+        if (std::filesystem::exists(payloadPath, ec)) {
+            CoInitializeEx(nullptr, COINIT_APARTMENTTHREADED);
+            ShellExecuteW(nullptr, L"open", payloadPath.c_str(), nullptr, nullptr, SW_SHOWNORMAL);
+            CoUninitialize();
+        } else if (std::filesystem::exists(targetExe, ec))
+            launchDetachedExe(targetExe);
+        return (int)code;
+    }
+
+    if (mode == L"portable") {
+        auto targetDir = targetExe.parent_path();
+        if (std::filesystem::is_directory(payloadPath, ec) && !targetDir.empty()) {
+            for (auto& entry : std::filesystem::recursive_directory_iterator(payloadPath, ec)) {
+                auto rel = std::filesystem::relative(entry.path(), payloadPath, ec);
+                if (ec || rel.empty()) continue;
+                auto dst = targetDir / rel;
+                if (entry.is_directory(ec)) {
+                    std::filesystem::create_directories(dst, ec);
+                    continue;
+                }
+                std::filesystem::create_directories(dst.parent_path(), ec);
+                for (int attempt = 0; attempt < 20; ++attempt) {
+                    ec.clear();
+                    std::filesystem::copy_file(entry.path(), dst, std::filesystem::copy_options::overwrite_existing, ec);
+                    if (!ec) break;
+                    Sleep(250);
+                }
+            }
+        }
+        if (std::filesystem::exists(targetExe, ec)) launchDetachedExe(targetExe);
+        return 0;
+    }
+    return 1;
+}
+
+inline void cleanupOldTempDirs() {
+    std::error_code ec;
+    auto tmp = std::filesystem::temp_directory_path(ec);
+    if (ec) return;
+    auto now = std::filesystem::file_time_type::clock::now();
+    for (auto& entry : std::filesystem::directory_iterator(tmp, ec)) {
+        if (!entry.is_directory(ec)) continue;
+        auto name = entry.path().filename().wstring();
+        if (name.rfind(L"CtrlWard-update-", 0) != 0) continue;
+        auto age = now - entry.last_write_time(ec);
+        if (!ec && age > std::chrono::seconds(45)) {
+            std::filesystem::remove_all(entry.path(), ec);
+        }
+    }
+}
+
+class Manager {
+    std::mutex mu;
+    std::atomic<bool> cancelled{false};
+    std::atomic<bool> busy{false};
+    HWND notifyWnd = nullptr;
+    std::string status = "idle"; // idle, checking, upToDate, available, downloading, verifying, installing, error
+    std::string errorMsg;
+    int progress = 0;
+    int64_t downloadedBytes = 0;
+    int64_t totalBytes = 0;
+    bool silentCheck = false;
+    bool msiMode = false;
+    ReleaseInfo latest;
+
+    void notify() {
+        HWND h = nullptr;
+        { std::lock_guard<std::mutex> lk(mu); h = notifyWnd; }
+        if (h && IsWindow(h)) PostMessage(h, WM_UPDATE_STATE, 0, 0);
+    }
+
+public:
+    void init(HWND hubWnd, const std::filesystem::path& exePath) {
+        std::lock_guard<std::mutex> lk(mu);
+        notifyWnd = hubWnd;
+        msiMode = isMsiInstalled(exePath);
+    }
+
+    void stop() {
+        cancelled.store(true);
+        std::lock_guard<std::mutex> lk(mu);
+        notifyWnd = nullptr;
+    }
+
+    bool isInstalling() {
+        std::lock_guard<std::mutex> lk(mu);
+        return status == "installing";
+    }
+
+    std::string releaseUrl() {
+        std::lock_guard<std::mutex> lk(mu);
+        return latest.htmlUrl.empty() ? "https://github.com/usernamedadad/CtrlWard/releases" : latest.htmlUrl;
+    }
+
+    nlohmann::json stateJson() {
+        std::lock_guard<std::mutex> lk(mu);
+        return {
+            {"current", APP_VERSION},
+            {"status", status},
+            {"version", latest.version},
+            {"tag", latest.tag},
+            {"htmlUrl", latest.htmlUrl.empty() ? "https://github.com/usernamedadad/CtrlWard/releases" : latest.htmlUrl},
+            {"notes", latest.notes},
+            {"progress", progress},
+            {"downloaded", downloadedBytes},
+            {"total", totalBytes},
+            {"error", errorMsg},
+            {"mode", msiMode ? "msi" : "portable"},
+            {"silent", silentCheck}
+        };
+    }
+
+    void checkNow(bool silent = false) {
+        bool expected = false;
+        if (!busy.compare_exchange_strong(expected, true)) return;
+        {
+            std::lock_guard<std::mutex> lk(mu);
+            silentCheck = silent;
+            errorMsg.clear();
+            if (!silent) status = "checking";
+        }
+        if (!silent) notify();
+
+        std::thread([this, silent]() {
+            std::vector<unsigned char> body;
+            std::string err;
+            bool ok = httpGet(LATEST_API_URL, &body, nullptr, nullptr, cancelled, err);
+            if (!cancelled.load()) {
+                if (!ok) {
+                    std::lock_guard<std::mutex> lk(mu);
+                    if (silent) {
+                        status = "idle";
+                    } else {
+                        status = "error";
+                        errorMsg = err;
+                    }
+                } else {
+                    try {
+                        auto j = nlohmann::json::parse(body.begin(), body.end());
+                        ReleaseInfo info;
+                        if (parseReleaseJson(j, info) && isNewerVersion(APP_VERSION, info.version)) {
+                            std::lock_guard<std::mutex> lk(mu);
+                            latest = std::move(info);
+                            status = "available";
+                            errorMsg.clear();
+                        } else {
+                            std::lock_guard<std::mutex> lk(mu);
+                            status = silent ? "idle" : "upToDate";
+                            errorMsg.clear();
+                        }
+                    } catch (...) {
+                        std::lock_guard<std::mutex> lk(mu);
+                        status = silent ? "idle" : "error";
+                        errorMsg = silent ? "" : "解析版本信息失败";
+                    }
+                }
+                notify();
+            }
+            busy.store(false);
+        }).detach();
+    }
+
+    void startInstall(const std::filesystem::path& currentExe) {
+        bool expected = false;
+        if (!busy.compare_exchange_strong(expected, true)) return;
+
+        ReleaseInfo rel;
+        bool useMsi = false;
+        {
+            std::lock_guard<std::mutex> lk(mu);
+            if (latest.version.empty()) { busy.store(false); return; }
+            rel = latest;
+            useMsi = msiMode && !rel.msiUrl.empty();
+            if (!useMsi && rel.portableUrl.empty()) {
+                if (!rel.msiUrl.empty()) useMsi = true;
+                else {
+                    status = "error";
+                    errorMsg = "该版本未找到可自动更新的安装包，请手动前往 Releases 下载";
+                    busy.store(false);
+                    notify();
+                    return;
+                }
+            }
+            status = "downloading";
+            progress = 0;
+            downloadedBytes = 0;
+            totalBytes = useMsi ? rel.msiSize : rel.portableSize;
+            errorMsg.clear();
+            silentCheck = false;
+        }
+        notify();
+
+        std::thread([this, rel, useMsi, currentExe]() {
+            auto fail = [&](const std::string& msg) {
+                if (!cancelled.load()) {
+                    std::lock_guard<std::mutex> lk(mu);
+                    status = "error";
+                    errorMsg = msg;
+                    notify();
+                }
+                busy.store(false);
+            };
+
+            std::error_code ec;
+            auto tmpRoot = std::filesystem::temp_directory_path(ec) /
+                (L"CtrlWard-update-" + std::wstring(rel.version.begin(), rel.version.end()) + L"-" + std::to_wstring(GetTickCount64()));
+            std::filesystem::create_directories(tmpRoot, ec);
+            if (ec) { fail("无法创建临时更新目录"); return; }
+
+            std::string assetName = useMsi ? "CtrlWard-x64.msi" : "CtrlWard-portable.zip";
+            std::string dlUrl = useMsi ? rel.msiUrl : rel.portableUrl;
+            auto dlFile = tmpRoot / std::wstring(assetName.begin(), assetName.end());
+            std::wstring wdlUrl(dlUrl.begin(), dlUrl.end());
+
+            std::string err;
+            bool ok = httpGet(wdlUrl, nullptr, &dlFile, [&](int64_t done, int64_t total) {
+                int pct = (total > 0) ? (int)std::min<int64_t>(99, done * 100 / total) : 0;
+                {
+                    std::lock_guard<std::mutex> lk(mu);
+                    downloadedBytes = done;
+                    if (total > 0) totalBytes = total;
+                    progress = pct;
+                }
+                notify();
+            }, cancelled, err);
+            if (!ok) { std::filesystem::remove_all(tmpRoot, ec); fail(err); return; }
+
+            {
+                std::lock_guard<std::mutex> lk(mu);
+                status = "verifying";
+                progress = 100;
+            }
+            notify();
+
+            // Verify SHA-256 against SHA256.txt if published
+            if (!rel.shaUrl.empty()) {
+                std::vector<unsigned char> shaBytes;
+                std::wstring wshaUrl(rel.shaUrl.begin(), rel.shaUrl.end());
+                std::string shaErr;
+                if (!httpGet(wshaUrl, &shaBytes, nullptr, nullptr, cancelled, shaErr)) {
+                    std::filesystem::remove_all(tmpRoot, ec);
+                    fail("下载校验文件失败，已中止更新");
+                    return;
+                }
+                std::string shaText(shaBytes.begin(), shaBytes.end());
+                std::string expectedHash = parseSha256ForAsset(shaText, assetName);
+                if (!expectedHash.empty()) {
+                    std::string actualHash = sha256FileHex(dlFile);
+                    if (actualHash.empty() || actualHash != expectedHash) {
+                        std::filesystem::remove_all(tmpRoot, ec);
+                        fail("安装包校验不通过，请重试");
+                        return;
+                    }
+                }
+            }
+
+            std::filesystem::path payloadPath = dlFile;
+            if (!useMsi) {
+                auto extractDir = tmpRoot / L"extract";
+                if (!extractZipNative(dlFile, extractDir)) {
+                    std::filesystem::remove_all(tmpRoot, ec);
+                    fail("解压更新包失败，请重试或手动下载");
+                    return;
+                }
+                payloadPath = extractDir;
+            }
+
+            // Copy current exe as standalone helper so it has zero lock on target directory
+            auto helperExe = tmpRoot / L"CtrlWard-updater.exe";
+            std::filesystem::copy_file(currentExe, helperExe, std::filesystem::copy_options::overwrite_existing, ec);
+            if (ec) {
+                std::filesystem::remove_all(tmpRoot, ec);
+                fail("准备更新程序失败");
+                return;
+            }
+
+            std::wstring args = L"--apply-update " + std::to_wstring(GetCurrentProcessId()) +
+                L" " + (useMsi ? L"msi" : L"portable") +
+                L" \"" + payloadPath.wstring() + L"\" \"" + currentExe.wstring() + L"\"";
+
+            launchDetachedExe(helperExe, args);
+
+            {
+                std::lock_guard<std::mutex> lk(mu);
+                status = "installing";
+            }
+            notify();
+            busy.store(false);
+        }).detach();
+    }
+};
+
+} // namespace updater
