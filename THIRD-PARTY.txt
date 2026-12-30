@@ -1,4 +1,4 @@
-CtrlWard 0.5.2
+CtrlWard
 
 CtrlWard code
 Copyright (c) 2026 CtrlWard contributors. See LICENSE for the MIT License.
@@ -6,7 +6,7 @@ Copyright (c) 2026 CtrlWard contributors. See LICENSE for the MIT License.
 League of Legends visual and audio assets
 League of Legends game assets are copyright Riot Games, Inc. The CtrlWard
 MIT License excludes these assets, whether supplied separately, adapted,
-or embedded in an executable, installer or browser extension. This includes
+or embedded in an executable or installer. This includes
 ward and spell icons, ward skins, animation sprite sheets, maps, minimap
 markers, game cursor artwork and sound effects. All other third-party
 materials remain the property of their respective rights holders.

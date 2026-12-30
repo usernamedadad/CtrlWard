@@ -26,22 +26,10 @@
               <RegistryValue Root="HKCU" Key="Software\CtrlWard" Name="Installed" Type="integer" Value="1" KeyPath="yes"/>
               <RemoveFolder Id="CleanDir" On="uninstall"/>
             </Component>
-            <Directory Id="BRIDGE" Name="extension">
-              <Component Id="Extension" Guid="364F3173-BF3E-4FE7-916A-0EEBE9204A60" Win64="yes">
-                <File Source="extension\manifest.json"/>
-                <File Source="extension\panel.html"/>
-                <File Source="extension\panel.js"/>
-                <File Source="extension\worker.js"/>
-                <File Source="extension\common.js"/>
-                <File Source="extension\tracker.js"/>
-                <RegistryValue Root="HKCU" Key="Software\CtrlWard" Name="ExtensionFiles" Type="integer" Value="1" KeyPath="yes"/>
-                <RemoveFolder Id="CleanExt" On="uninstall"/>
-              </Component>
-            </Directory>
           </Directory>
         </Directory>
       </Directory>
     </Directory>
-    <Feature Id="All" Title="CtrlWard" Level="1"><ComponentRef Id="Program"/><ComponentRef Id="Extension"/></Feature>
+    <Feature Id="All" Title="CtrlWard" Level="1"><ComponentRef Id="Program"/></Feature>
   </Product>
 </Wix>

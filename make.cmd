@@ -29,7 +29,6 @@ if "%1"=="regression" (
 if "%1"=="logic" (
  cl %flags% tests\logic.cpp bin\media.obj /Fobin\logic.obj /Febin\logic.exe /link %libs% || exit /b 1
  bin\logic.exe || exit /b 1
- node tests\extension.js || exit /b 1 || exit /b 1
  exit /b 0
 )
 rc /nologo /fo bin\ward.res src\ward.rc || exit /b 1
