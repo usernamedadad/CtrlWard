@@ -666,8 +666,7 @@ inline void render(Graphics& g, float t, bool red, bool saved, bool custom = fal
     renderWardTop(g, t, red, saved, -104.f);
 }
 
-// Modern 2025/2026 League Reworked Teleport VFX:
-// Restrained translucent ground target ring + gliding lavender-ice energy orb + soft arrival ripple.
+// Refined, sleek, non-exaggerated Violet-Cyan Teleport Channel Beam.
 // Local space: 260 x 360, ground anchor (130, 304).
 inline void renderTeleport(Graphics& g, float t, uint32_t* rawBits = nullptr, int surfW = 0, int surfH = 0) {
     g.SetSmoothingMode(SmoothingModeAntiAlias);
@@ -678,77 +677,63 @@ inline void renderTeleport(Graphics& g, float t, uint32_t* rawBits = nullptr, in
     RawSurfaceRef rr{rawBits, surfW, surfH, 130.f, 304.f, surfW ? surfW / 260.f : 1.f, surfH ? surfH / 360.f : 1.f};
     Canvas c{g, rr};
 
-    float dur = 0.68f;
+    float dur = 0.88f;
     float p = sat(t / dur);
-    float fade = p > .74f ? 1.f - (p - .74f) / .26f : smooth(0.f, .10f, p);
-    float channel = sat(p / .62f);
+    float fade = p > .76f ? 1.f - (p - .76f) / .24f : smooth(0.f, .10f, p);
+    float channel = sat(p / .66f);
 
-    unsigned lavender = 0xc084fc;
-    unsigned mist     = 0xa78bfa;
-    unsigned cyan     = 0x7dd3fc;
-    unsigned ice      = 0xe0f2fe;
+    unsigned violet = 0xa855f7;
+    unsigned cyan   = 0x38bdf8;
+    unsigned ice    = 0xe0f2fe;
 
-    // 1. Understated translucent ground arrival ring (keeps underlying desktop text fully readable)
-    c.halo(0, 0, 38.f, 16.f, mist, .14f * fade);
-    c.arc(0, 0, 34.f, .44f, 0, 360, mist, .20f * fade, 1.1f);
-    c.arc(0, 0, 34.f, .44f, -90.f, 360.f * channel, ice, .54f * fade, 1.55f);
-    c.arc(0, 0, 25.f, .44f, -p * 180.f, 42.f, cyan, .30f * fade, 1.05f);
-    c.arc(0, 0, 25.f, .44f, 180.f - p * 180.f, 42.f, lavender, .28f * fade, 1.05f);
+    // Ground soft pool + sleek progress ring
+    c.halo(0, 2, 58, 22, 0x090614, .55f * fade);
+    c.halo(0, 0, 46, 18, violet, .36f * fade);
+    c.arc(0, 0, 42, .44f, 0, 360, violet, .28f * fade, 1.4f);
+    c.arc(0, 0, 42, .44f, -90.f, 360.f * channel, ice, .88f * fade, 2.4f);
+    c.arc(0, 0, 52, .44f, -p * 220.f, 54.f, cyan, .62f * fade, 1.4f);
+    c.arc(0, 0, 52, .44f, 180.f - p * 220.f, 54.f, violet, .62f * fade, 1.4f);
 
-    // 2. Signature 2025/2026 gliding Teleport energy bubble + soft fading trail
-    if (p < .65f) {
-        float u = sat(p / .62f);
-        float orbAlpha = smooth(0.f, .12f, u) * (1.f - smooth(.90f, 1.f, sat(p / .65f)));
-        auto arcPt = [](float s) -> PointF {
-            float e = 0.35f * s + 0.65f * s * s;
-            float inv = 1.f - e;
-            return {inv * inv * (-72.f) + 2.f * inv * e * (-18.f),
-                    inv * inv * (-118.f) + 2.f * inv * e * (-74.f) + e * e * (-6.f)};
-        };
-
-        // Delicate tapering comet tail behind the orb
-        constexpr int segs = 12;
-        float tailSpan = 0.32f;
-        for (int k = 0; k < segs; k++) {
-            float f0 = float(k) / segs, f1 = float(k + 1) / segs;
-            float s0 = u - tailSpan * (1.f - f0);
-            float s1 = u - tailSpan * (1.f - f1);
-            if (s1 <= 0.f) continue;
-            s0 = std::max(0.f, s0);
-            PointF a = arcPt(s0), b = arcPt(s1);
-            float ta = f1 * f1 * orbAlpha;
-            Pen outer(rgb(lavender, .28f * ta), 1.1f + 2.4f * f1);
-            outer.SetStartCap(LineCapRound); outer.SetEndCap(LineCapRound);
-            g.DrawLine(&outer, a, b);
-            Pen inner(rgb(ice, .26f * ta), 0.7f + 0.8f * f1);
-            inner.SetStartCap(LineCapRound); inner.SetEndCap(LineCapRound);
-            g.DrawLine(&inner, a, b);
-            c.dirtyGdi = true;
-        }
-
-        // Translucent hollow glass energy bubble
-        PointF op = arcPt(u);
-        float r = 10.2f * (0.72f + 0.28f * smooth(0.f, .18f, u));
-        c.halo(op.X, op.Y, 21.f, 21.f, lavender, .24f * orbAlpha);
-        c.oval(op.X, op.Y, r, r, mist, .16f * orbAlpha);
-        c.arc(op.X, op.Y, r, 1.f, 0, 360, ice, .62f * orbAlpha, 1.35f);
-        c.arc(op.X, op.Y, r * .72f, 1.f, p * 420.f, 125.f, cyan, .44f * orbAlpha, 1.0f);
-        c.oval(op.X, op.Y, 3.0f, 3.0f, 0xf8fafc, .74f * orbAlpha);
+    // Sleek, restrained vertical Teleport beam that gracefully feathers to 0 alpha near the top!
+    float beamH = 265.f;
+    float beamW = 15.f + 2.5f * std::sin(p * 26.f);
+    int strips = 22;
+    for (int s = 0; s < strips; s++) {
+        float y0 = -float(s) * (beamH / strips);
+        float y1 = -float(s + 1) * (beamH / strips);
+        float hFrac = float(s) / strips;
+        // Graceful vertical feather: brightest near ground, fading softly to 0 at top
+        float vFade = std::pow(1.f - hFrac, 1.45f) * fade;
+        float w = beamW * (1.f - 0.18f * hFrac);
+        LinearGradientBrush br(PointF(-w, y0), PointF(w, y0), rgb(violet, 0.f), rgb(cyan, 0.f));
+        Color cols[5] = {rgb(violet, 0.f), rgb(violet, .34f * vFade), rgb(ice, .68f * vFade), rgb(cyan, .34f * vFade), rgb(cyan, 0.f)};
+        REAL pos[5]   = {0.f, .28f, .50f, .72f, 1.f};
+        br.SetInterpolationColors(cols, pos, 5);
+        g.FillRectangle(&br, -w, y1, w * 2.f, (y0 - y1) + 0.8f);
     }
 
-    // 3. Soft, airy arrival ripple as the bubble lands and dissolves
-    if (p >= .60f) {
-        float bp = sat((p - .60f) / .40f);
-        float ease = 1.f - (1.f - bp) * (1.f - bp);
-        float ba = 1.f - bp;
-        c.halo(0, -4.f, 34.f * (.5f + .7f * ease), 16.f * (.5f + .7f * ease), ice, ba * .30f);
-        c.arc(0, 0, 22.f + 44.f * ease, .44f, 0, 360, lavender, ba * .34f, 1.8f * ba + .6f);
-        c.arc(0, 0, 22.f + 44.f * ease, .44f, 0, 360, ice, ba * .52f, 1.1f);
-        for (int k = 0; k < 4; k++) {
-            float ang = k * 1.5707963f + .55f;
-            float dist = 12.f + 24.f * ease;
-            c.star(std::cos(ang) * dist, -6.f - 14.f * ease + std::sin(ang) * dist * .42f, 2.0f, k % 2 ? cyan : ice, ba * .42f);
+    // Delicate twin spiraling strands fading softly upward
+    for (int s = 0; s < 2; s++) {
+        for (int k = 0; k < 34; k++) {
+            float yf0 = -float(k) * 7.5f, yf1 = -float(k + 1) * 7.5f;
+            float frac = float(k) / 34.f;
+            float a = std::pow(1.f - frac, 1.2f) * .72f * fade;
+            if (a < .02f) continue;
+            float ang0 = yf0 * .058f - p * 19.f + s * 3.14159f;
+            float ang1 = yf1 * .058f - p * 19.f + s * 3.14159f;
+            float r0 = 17.f * (1.f - .25f * frac), r1 = 17.f * (1.f - .25f * (frac + 1.f / 34.f));
+            Pen pen(rgb(s == 0 ? 0xd8b4fe : 0x7dd3fc, a), 1.6f);
+            g.DrawLine(&pen, std::cos(ang0) * r0, yf0, std::cos(ang1) * r1, yf1);
+            c.dirtyGdi = true;
         }
+    }
+
+    // Tasteful arrival pulse at p >= 0.64
+    if (p >= .64f) {
+        float bp = sat((p - .64f) / .36f);
+        float ease = 1.f - (1.f - bp) * (1.f - bp);
+        c.halo(0, -4, 62 * ease, 28 * ease, ice, (1.f - bp) * .58f);
+        c.arc(0, 0, 22.f + 78.f * ease, .44f, 0, 360, ice, (1.f - bp) * .82f, 2.2f * (1.f - bp) + .6f);
     }
     g.Restore(orig);
 }

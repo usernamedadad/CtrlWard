@@ -24,7 +24,7 @@ Unlike browser bookmarks that pile up endlessly, CtrlWard is built for temporary
 
 - **Stealth Wards (Temporary Anchors)**: Hover over any comment, video, webpage, file, or window and press `Alt + W` — no text selection or window switching required. Expires automatically after 24 hours (configurable) into Trash.
 - **Control Wards (Permanent & Multi-Target Scenes)**: Tap `Alt + G` to permanently save a single target, or hold `Alt + G` to chain multiple tabs, files, and windows into one Control Ward group and restore them together.
-- **Desktop Minimap & One-Click TP**: A resizable floating minimap in the corner of your screen (supports Rift, Radar Glass, Orb, or Hidden) displays your recent wards. Click a marker or double-click in the workbench to Teleport back — with either a sleek TP arrival effect or instant jump.
+- **Desktop Minimap & One-Click TP**: A resizable floating minimap in the corner of your screen (supports Rift, Radar Glass, Orb, or Hidden) displays your recent wards. Click a marker or double-click in the workbench to Teleport back — with either classic TP beam effects or instant jump.
 - **Ward Skins & Pure-VFX Mode**: Includes multiple animated ward skins with spawn/idle animations and skin-specific placement audio (soft synth and mute options also available), plus custom PNG / GIF skin import. Toggle **Pure-VFX Mode** in the sidebar to drop wards purely for fun without saving entries.
 - **Low-Friction Background Operation**: Closing the workbench minimizes quietly to the system tray; automatically pauses hotkeys and overlays when a fullscreen game is active.
 

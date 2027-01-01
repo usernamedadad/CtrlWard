@@ -755,13 +755,13 @@ void go(int i) {
         out.accent = 0x38bdf8;
         out.tpRevision=revision;
         out.landedTabs.resize(w.kind==Group?w.items.size():1);
-        // Parallel TP preparation: use the 420ms orb-glide window to discover targets (read-only),
+        // Parallel TP preparation: use the 560ms channel time to discover targets (read-only),
         // then re-verify right before activating, scrolling, or seeking!
         if (w.kind != Group) {
             PreparedTarget prep = prepareTeleport(w);
             if (cast) {
                 ULONGLONG elapsed = GetTickCount64() - startMs;
-                if (elapsed < 420 && !tpwork::wait(DWORD(420 - elapsed)))return;
+                if (elapsed < 560 && !tpwork::wait(DWORD(560 - elapsed)))return;
             }
             if(tpwork::cancelled())return;
             auto error = teleport(w, out.mark, &prep,&out.landedTabs[0]);
@@ -776,7 +776,7 @@ void go(int i) {
         for (auto& item : w.items) {if(tpwork::cancelled())return; preps.push_back(prepareTeleport(item));}
         if (cast) {
             ULONGLONG elapsed = GetTickCount64() - startMs;
-            if (elapsed < 420 && !tpwork::wait(DWORD(420 - elapsed)))return;
+            if (elapsed < 560 && !tpwork::wait(DWORD(560 - elapsed)))return;
         }
         int count = 0; wstring failure;
         for (size_t idx = 0; idx < w.items.size(); idx++) {
