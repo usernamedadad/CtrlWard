@@ -1,97 +1,97 @@
 <div align="center">
   <img src="assets/app_logo.png" width="76" alt="CtrlWard" />
   <h1>CtrlWard</h1>
-  <p><strong>A lightweight Windows desktop app for warding &amp; teleporting</strong></p>
-  <p>Bring <em>League of Legends</em> wards and Teleport to your desktop — drop quick markers on comments, video timestamps, local files, and active windows, then jump right back whenever you need them.</p>
+  <p><strong>轻量级 Windows 桌面应用 · 插眼与回跳工具</strong></p>
+  <p>把《英雄联盟》的「插眼」与「传送」搬到日常桌面，为网页评论、视频进度、本地文件与常用窗口留下随时可回访的标记。</p>
 
-  <p><img src="https://img.shields.io/badge/Platform-Windows%2010%20%2F%2011%20x64-0f172a?style=flat-square&logo=windows11&logoColor=white" alt="" /> <img src="https://img.shields.io/badge/License-MIT-059669?style=flat-square&logoColor=white" alt="" /> <img src="https://img.shields.io/badge/Privacy-100%25%20Local-334155?style=flat-square" alt="" /> <img src="https://img.shields.io/badge/Browser%20Extension-Not%20Required-475569?style=flat-square" alt="" /></p>
+  <p><img src="https://img.shields.io/badge/Platform-Windows%2010%20%2F%2011%20x64-0f172a?style=flat-square&logo=windows11&logoColor=white" alt="" /> <img src="https://img.shields.io/badge/License-MIT-059669?style=flat-square" alt="" /> <img src="https://img.shields.io/badge/Privacy-100%25%20Local-334155?style=flat-square" alt="" /> <img src="https://img.shields.io/badge/Browser%20Extension-Not%20Required-475569?style=flat-square" alt="" /></p>
 
   <p><a href="https://github.com/usernamedadad/CtrlWard/releases"><img src="https://img.shields.io/github/v/release/usernamedadad/CtrlWard?style=flat-square&label=Release&color=e11d48" alt="" /></a> <a href="https://github.com/usernamedadad/CtrlWard/releases"><img src="https://img.shields.io/github/downloads/usernamedadad/CtrlWard/total?style=flat-square&label=Downloads&color=059669" alt="" /></a> <a href="https://github.com/usernamedadad/CtrlWard/stargazers"><img src="https://img.shields.io/github/stars/usernamedadad/CtrlWard?style=flat-square&label=Stars&color=0f172a" alt="" /></a></p>
 
-  <p><strong>English</strong> · <a href="README.zh-CN.md">简体中文</a></p>
+  <p><strong>简体中文</strong> · <a href="README.en.md">English</a></p>
 </div>
 
 <div align="center">
-  <img src=".github/assets/demo.gif" width="800" alt="CtrlWard Demo — Drop a Stealth Ward on a comment, switch tabs, and Teleport back via the minimap" />
+  <img src=".github/assets/demo.gif" width="800" alt="CtrlWard 演示 — 在网页评论上按 Alt + W 插假眼，切换标签页后点击小地图 TP 回跳定位" />
   <br />
-  <img src=".github/assets/workbench.png" width="396" alt="CtrlWard Desktop Workbench" />
-  <img src=".github/assets/skins.png" width="396" alt="CtrlWard Animated Ward Skins" />
+  <img src=".github/assets/workbench.png" width="396" alt="CtrlWard 桌面工作台主界面" />
+  <img src=".github/assets/skins.png" width="396" alt="CtrlWard 守卫外观与皮肤库" />
 </div>
 
-## Features
+## 核心功能
 
-Unlike browser bookmarks that pile up endlessly, CtrlWard is built for temporary return points and fast context switching across your desktop:
+相比越积越乱的浏览器收藏夹，CtrlWard 更适合记录临时要回看的内容与高频切换的工作现场：
 
-- **Stealth Wards (Temporary Anchors)**: Hover over any comment, video, webpage, file, or window and press `Alt + W` — no text selection or window switching required. Expires automatically after 24 hours (configurable) into Trash.
-- **Control Wards (Permanent & Multi-Target Scenes)**: Tap `Alt + G` to permanently save a single target, or hold `Alt + G` to chain multiple tabs, files, and windows into one Control Ward group and restore them together.
-- **Desktop Minimap & One-Click TP**: A resizable floating minimap in the corner of your screen (supports Rift, Radar Glass, Orb, or Hidden) displays your recent wards. Click a marker or double-click in the workbench to Teleport back — with either classic TP beam effects or instant jump.
-- **Ward Skins & Pure-VFX Mode**: Includes multiple animated ward skins with spawn/idle animations and skin-specific placement audio (soft synth and mute options also available), plus custom PNG / GIF skin import. Toggle **Pure-VFX Mode** in the sidebar to drop wards purely for fun without saving entries.
-- **Low-Friction Background Operation**: Closing the workbench minimizes quietly to the system tray; automatically pauses hotkeys and overlays when a fullscreen game is active.
+- **假眼（临时标记）**：鼠标停在目标上按 `Alt + W` 即可插眼，无需划选文字或切换窗口。默认保留 24 小时（时长可调），到期自动移入回收站。
+- **真眼（永久保存与多目标组合）**：短按 `Alt + G` 永久保存单个目标；按住 `Alt + G` 可连续标记多个网页、文件或窗口并合成一组，后续一键依次切回或重开。
+- **桌面小地图与 TP 回跳**：桌面角落悬浮可调大小与透明度的迷你小地图（支持真实峡谷、极简雷达、悬浮球，也可隐藏），展示最近眼位。点击标记或在工作台双击即可 TP 回去；默认带轻量化 TP 传送特效，也可在设置里改为「直接跳转」。
+- **守卫外观与纯特效模式**：内置多款带出场与待机动画的守卫皮肤（假眼 / 真眼可分别搭配，附带各款皮肤专属出场原声，也可切为轻柔合成音或静音），并支持导入本地 PNG / GIF 做成自定义皮肤。打开侧栏左下角的「纯特效模式」后，按快捷键仅放桌面动画，不记录眼位。
+- **低干扰运行**：关闭工作台后自动留在系统托盘；进入全屏游戏时自动暂停快捷键与桌面守卫显示。
 
-## Getting Started
+## 下载与上手
 
-Requires **Windows 10 / 11 (64-bit)** with the built-in Microsoft Edge WebView2 Runtime. **No browser extension is needed.**
+运行环境：**Windows 10 / 11（64 位）**，依赖系统自带的 Microsoft Edge WebView2 运行时，**无需安装浏览器扩展**。
 
-- **One-line install (PowerShell)** — downloads the latest release, verifies SHA-256, installs silently, and launches:
+- **PowerShell 一行安装**（自动下载最新版、校验 SHA-256、静默安装并启动）：
   ```powershell
   irm https://raw.githubusercontent.com/usernamedadad/CtrlWard/main/scripts/install.ps1 | iex
   ```
-- **Direct download** (always latest, or browse all [Releases](../../releases)):
-  - **Installer**: Download and run [`CtrlWard-x64.msi`](https://github.com/usernamedadad/CtrlWard/releases/latest/download/CtrlWard-x64.msi) (creates Desktop & Start Menu shortcuts).
-  - **Portable**: Download [`CtrlWard-portable.zip`](https://github.com/usernamedadad/CtrlWard/releases/latest/download/CtrlWard-portable.zip), extract completely, and run `CtrlWard.exe`.
-- **Install with an AI Agent**: paste into your agent:
-  > Install CtrlWard from https://github.com/usernamedadad/CtrlWard by downloading the latest `CtrlWard-x64.msi` from GitHub Releases, verifying its SHA-256 against `SHA256.txt`, installing it silently, and launching it.
+- **直接下载**（始终为最新版，也可查看全部 [Releases](../../releases)）：
+  - **安装版**：点击下载 [`CtrlWard-x64.msi`](https://github.com/usernamedadad/CtrlWard/releases/latest/download/CtrlWard-x64.msi) 并运行（自动创建桌面与开始菜单快捷方式）。
+  - **便携版**：点击下载 [`CtrlWard-portable.zip`](https://github.com/usernamedadad/CtrlWard/releases/latest/download/CtrlWard-portable.zip)，完整解压后直接运行 `CtrlWard.exe`。
+- **发给 AI Agent 一键安装**：
+  > 帮我安装 Windows 桌面工具 CtrlWard（https://github.com/usernamedadad/CtrlWard）：从最新 GitHub Release 下载 `CtrlWard-x64.msi`，核对 `SHA256.txt` 后静默安装并启动。
 
-> Supports **one-click in-app updates** for both Installer and Portable builds while keeping all your wards. Automatic checks can be toggled anytime in **Settings → System**.
+> 安装版与便携版均支持在工作台内**一键自动更新**，升级后保留全部眼位；可在「设置 → 系统」随时关闭自动检查。
 
-### Default Hotkeys
+### 默认快捷键
 
-| Hotkey | Action |
+| 快捷键 | 功能 |
 | --- | --- |
-| `Alt + W` | Drop Stealth Ward (auto-detects comment, video, webpage, file, or window under cursor) |
-| `Alt + G` | Drop Control Ward (tap for single target; hold to chain multiple targets into a group) |
-| `Alt + V` | Capture active video timestamp only |
-| `Alt + P` | Capture whole webpage or current folder only |
-| `Alt + R` | Open radial action wheel (Stealth / Control / TP / Workbench / Clear) |
-| `Alt + J` | Show or hide the workbench |
+| `Alt + W` | 插假眼（自动识别鼠标下的评论、视频、网页、文件或窗口） |
+| `Alt + G` | 插真眼（短按记单处；按住可连续标记多处合并为一组） |
+| `Alt + V` | 只记当前正在播放的视频进度 |
+| `Alt + P` | 只记当前整页或文件夹 |
+| `Alt + R` | 呼出操作轮盘（假眼 / 真眼 / 传送 / 工作台 / 排眼） |
+| `Alt + J` | 打开或收起工作台 |
 
-> Every hotkey can be customized in **Settings → Shortcuts** (`Alt`, `Ctrl + Alt`, or single key + custom letter). Use the circular pin button at the top-left of the workbench to switch between keeping new wards visible on target windows or auto-hiding them after the spawn animation. Persistent wards on desktop can be dragged to reposition or right-clicked to clear.
+> 所有快捷键都能在「设置 → 快捷键」里改为 `Alt`、`Ctrl + Alt` 或单键，并自由更换字母。工作台左上角圆形图钉按钮可一键切换新眼默认「常驻在窗口上」还是「短暂显示」，单条眼位也可在详情里单独开关；桌面常驻眼支持拖动调位置，右键直接排眼。
 
-## Supported Scope & Current Limits
+## 支持范围与当前限制
 
-| Scenario | What Works | Current Limits |
+| 场景 | 支持效果 | 当前限制 |
 | --- | --- | --- |
-| **Webpages & Comments (Edge / Chrome)** | Saves comments, passages, or images/GIFs; switches back or reopens the page and scrolls to the spot | Pages with heavy dynamic loading may open at the top, with your saved snapshot for reference |
-| **Video Timestamps** | Resumes right where you left off, whether the tab is still open or reopened later | Start playback before warding; players without autoplay or seek controls fall back to the page with a timestamp note |
-| **Desktop Apps & Local Files** | Brings back the original app window; highlights the exact file in File Explorer | Doesn't read internal feeds inside closed-source desktop clients (use the web version for comments) |
-| **Control Ward Groups** | Restores multiple tabs, files, and windows together with their regular window bounds | Doesn't preserve unsaved drafts, login sessions, or cross-virtual-desktop states |
+| **网页与评论（Edge / Chrome）** | 记录评论、段落或图片 / GIF，TP 自动切回或重开原页并定位 | 部分动态加载或无限滚动页面会回到原页顶部，可对照截图快速找到 |
+| **视频进度** | 记录播放位置，标签页开着或关闭重开都能直接跳回原进度 | 需先开始播放；不支持自动播放或进度控制的播放器会回到原页并提示时间 |
+| **桌面软件与本地文件** | 切回原应用窗口；资源管理器直接打开目录并选中目标文件 | 不读取闭源桌面客户端内部评论区，评论定位建议用网页版 |
+| **真眼多目标组合** | 一键恢复多个网页、文件与窗口，尽量还原窗口位置和大小 | 不保存未提交草稿、登录态或跨虚拟桌面状态 |
 
-## Local Data & Privacy
+## 本地数据与隐私
 
-CtrlWard requires no account and never uploads your wards:
+CtrlWard 不设账号，也不会联网上传你的任何眼位记录：
 
-- Saved ward records are stored locally and encrypted under your current Windows user account and are never uploaded.
-- Network access is only used to query GitHub Releases when **Auto-check for updates on startup** is enabled or when you click **Check for updates** (can be turned off anytime in **Settings → System**).
-- When **Snapshot Capture** is enabled, a small region around the cursor is saved as a **standard unencrypted PNG** (default: `%LOCALAPPDATA%\CtrlWard\shots`). You can change the folder or turn snapshots off anytime in **Settings → General**.
-- Avoid dropping wards or taking snapshots on pages containing passwords, payments, or other sensitive information.
+- 眼位数据使用当前 Windows 账户加密保存在本机，不会上传到任何服务器；
+- 仅在开启「启动时自动检查更新」或手动点击「检查更新」时访问 GitHub Releases 获取新版本信息，可在「设置 → 系统」里随时关闭；
+- 开启「现场截图」后，插眼时会截取鼠标附近一小块画面保存为**普通未加密的 PNG**（默认存放在 `%LOCALAPPDATA%\CtrlWard\shots`），可在「设置 → 常规」里改路径或关闭；
+- 请勿在包含密码、支付等敏感信息的页面插眼或截图。
 
-## Build from Source
+## 从源码构建
 
-Install **Visual Studio 2022 C++ Build Tools** and the **Windows SDK**, then run from the repository root:
+安装 **Visual Studio 2022 C++ Build Tools** 与 **Windows SDK** 后，在仓库根目录运行：
 
 ```powershell
 .\make.cmd release
 ```
 
-The first build fetches dependencies automatically and outputs `bin/release/CtrlWard.exe`.
+首次构建会自动拉取依赖，编译结果输出至 `bin/release/CtrlWard.exe`。
 
-## License & Asset Notice
+## 开源许可与素材版权
 
-CtrlWard is a free, independent open-source fan project. Original source code and documentation are licensed under the [MIT License](LICENSE), copyright CtrlWard contributors.
+CtrlWard 是独立的免费开源粉丝项目。原创源码与配套文档采用 [MIT 许可证](LICENSE)，版权归 CtrlWard 贡献者所有。
 
-*League of Legends* icons, ward skins, animations, maps, cursors, and sound effects are copyright Riot Games, Inc. and are **excluded from the MIT License**. Third-party software notices are listed in [THIRD-PARTY.txt](THIRD-PARTY.txt).
+《英雄联盟》相关图标、守卫皮肤、动画、地图、指针与音效版权归 Riot Games, Inc. 所有，**不包含在 MIT 许可范围内**。其他第三方组件许可详见 [THIRD-PARTY.txt](THIRD-PARTY.txt)。
 
-For any rights inquiry or asset removal request, please open an issue in this repository noting the affected file and version (do not include private contact details).
+如对任何素材有版权异议或移除需求，请在仓库 Issues 中注明相关文件与版本（请勿公开个人隐私信息），我们会第一时间处理。
 
 > CtrlWard was created under Riot Games' "Legal Jibber Jabber" policy using assets owned by Riot Games. Riot Games does not endorse or sponsor this project.
 >

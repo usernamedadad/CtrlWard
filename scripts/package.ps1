@@ -16,11 +16,11 @@ try {
   $stage = Join-Path $work "app"
   $src = Join-Path $work "src"
   New-Item -ItemType Directory -Path "$stage","$src/tests" -Force | Out-Null
-  Copy-Item bin/release/CtrlWard.exe,README.md,README.zh-CN.md,LICENSE,THIRD-PARTY.txt -Destination $stage
+  Copy-Item bin/release/CtrlWard.exe,README.md,README.en.md,LICENSE,THIRD-PARTY.txt -Destination $stage
   Copy-Item bin/sdk/LICENSE.txt -Destination "$stage/WebView2-LICENSE.txt"
   Copy-Item bin/sdk/NOTICE.txt -Destination "$stage/WebView2-NOTICE.txt"
   Compress-Archive -Force -Path "$stage/*" -DestinationPath "$dest/CtrlWard-portable.zip"
-  Copy-Item make.cmd,README.md,README.zh-CN.md,LICENSE,THIRD-PARTY.txt,.gitignore -Destination $src
+  Copy-Item make.cmd,README.md,README.en.md,LICENSE,THIRD-PARTY.txt,.gitignore -Destination $src
   Copy-Item src,scripts,assets -Destination $src -Recurse -Force
   Copy-Item tests/*.py,tests/*.cpp,tests/*.js -Destination "$src/tests"
   Compress-Archive -Path "$src/*" -DestinationPath "$dest/CtrlWard-source.zip" -Force

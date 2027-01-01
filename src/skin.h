@@ -1702,7 +1702,7 @@ void spawnPoolFX(int kind, POINT p, bool withSound = true, HWND anchorWin = null
         s.w = clamp(MulDiv(260, dpi, 96), 260, 400);
         s.h = clamp(MulDiv(360, dpi, 96), 360, 520);
         s.pos = {p.x - s.w / 2, p.y - s.h * 84 / 100};
-        durMs = 920.0;
+        durMs = 700.0;
     } else if (kind == 3) {
         s.w = clamp(MulDiv(380, dpi, 96), 380, 560);
         s.h = clamp(MulDiv(340, dpi, 96), 340, 500);

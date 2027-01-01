@@ -16,7 +16,7 @@
             <Component Id="Program" Guid="A5B196EB-9C36-46C9-99D2-BF7056C9C24F" Win64="yes">
               <File Id="ProgramExe" Source="$(var.StageDir)\CtrlWard.exe"/>
               <File Source="$(var.StageDir)\README.md"/>
-              <File Source="$(var.StageDir)\README.zh-CN.md"/>
+              <File Source="$(var.StageDir)\README.en.md"/>
               <File Id="CtrlWardLicense" Source="$(var.StageDir)\LICENSE"/>
               <File Source="$(var.StageDir)\THIRD-PARTY.txt"/>
               <File Source="$(var.StageDir)\WebView2-LICENSE.txt"/>
