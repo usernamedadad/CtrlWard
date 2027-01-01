@@ -90,25 +90,27 @@ inline bool isAllowedUpdateUrl(const std::wstring& url) {
 }
 
 inline std::string parseSha256ForAsset(const std::string& shaText, const std::string& assetName) {
-    std::string target = lowerAscii(assetName);
+    std::string target = lowerAscii(assetName), result;
     size_t pos = 0;
     while (pos < shaText.size()) {
         size_t eol = shaText.find('\n', pos);
         std::string line = (eol == std::string::npos) ? shaText.substr(pos) : shaText.substr(pos, eol - pos);
         pos = (eol == std::string::npos) ? shaText.size() : eol + 1;
         while (!line.empty() && (line.back() == '\r' || line.back() == ' ' || line.back() == '\t')) line.pop_back();
-        if (line.size() < 66) continue;
+        if (line.size() < 66 || (line[64] != ' ' && line[64] != '\t')) continue;
         std::string hash = line.substr(0, 64);
         bool hexOk = true;
         for (char c : hash) if (!std::isxdigit((unsigned char)c)) { hexOk = false; break; }
         if (!hexOk) continue;
         size_t namePos = 64;
-        while (namePos < line.size() && (line[namePos] == ' ' || line[namePos] == '\t' || line[namePos] == '*')) ++namePos;
-        if (namePos >= line.size()) continue;
+        while (namePos < line.size() && (line[namePos] == ' ' || line[namePos] == '\t')) ++namePos;
+        if (namePos < line.size() && line[namePos] == '*') ++namePos;
         std::string name = lowerAscii(line.substr(namePos));
-        if (name == target) return lowerAscii(hash);
+        if (name != target) continue;
+        if (!result.empty()) return {};
+        result = lowerAscii(hash);
     }
-    return {};
+    return result;
 }
 
 struct ReleaseInfo {
@@ -198,7 +200,7 @@ inline std::string sha256FileHex(const std::filesystem::path& filePath) {
                 auto got = f.gcount();
                 if (got > 0 && !BCRYPT_SUCCESS(BCryptHashData(hash, (PUCHAR)buf.data(), (ULONG)got, 0))) ok = false;
             }
-            if (ok && BCRYPT_SUCCESS(BCryptFinishHash(hash, digest.data(), hashLen, 0))) {
+            if (ok && f.eof() && !f.bad() && BCRYPT_SUCCESS(BCryptFinishHash(hash, digest.data(), hashLen, 0))) {
                 static const char* lut = "0123456789abcdef";
                 hex.reserve(hashLen * 2);
                 for (UCHAR b : digest) { hex.push_back(lut[b >> 4]); hex.push_back(lut[b & 0x0F]); }
@@ -621,6 +623,12 @@ public:
                     missingAsset = true;
                 }
             }
+            if (!missingAsset && rel.shaUrl.empty()) {
+                s->status = "error";
+                s->errorMsg = "该版本缺少可信的 SHA256.txt，已中止更新";
+                s->silentCheck = false;
+                missingAsset = true;
+            }
             if (!missingAsset) {
                 s->status = "downloading";
                 s->progress = 0;
@@ -681,26 +689,21 @@ public:
             }
             s->notify();
 
-            // Verify SHA-256 against SHA256.txt if published
-            if (!rel.shaUrl.empty()) {
-                std::vector<unsigned char> shaBytes;
-                std::wstring wshaUrl(rel.shaUrl.begin(), rel.shaUrl.end());
-                std::string shaErr;
-                if (!httpGet(wshaUrl, &shaBytes, nullptr, nullptr, s->cancelled, shaErr)) {
-                    std::filesystem::remove_all(tmpRoot, ec);
-                    fail("下载校验文件失败，已中止更新");
-                    return;
-                }
-                std::string shaText(shaBytes.begin(), shaBytes.end());
-                std::string expectedHash = parseSha256ForAsset(shaText, assetName);
-                if (!expectedHash.empty()) {
-                    std::string actualHash = sha256FileHex(dlFile);
-                    if (actualHash.empty() || actualHash != expectedHash) {
-                        std::filesystem::remove_all(tmpRoot, ec);
-                        fail("安装包校验不通过，请重试");
-                        return;
-                    }
-                }
+            std::vector<unsigned char> shaBytes;
+            std::wstring wshaUrl(rel.shaUrl.begin(), rel.shaUrl.end());
+            std::string shaErr;
+            if (!httpGet(wshaUrl, &shaBytes, nullptr, nullptr, s->cancelled, shaErr)) {
+                std::filesystem::remove_all(tmpRoot, ec);
+                fail("下载校验文件失败，已中止更新");
+                return;
+            }
+            const std::string shaText(shaBytes.begin(), shaBytes.end());
+            const auto expectedHash = parseSha256ForAsset(shaText, assetName);
+            if (expectedHash.empty() || sha256FileHex(dlFile) != expectedHash) {
+                std::filesystem::remove_all(tmpRoot, ec);
+                fail(expectedHash.empty() ? "SHA256.txt 缺少唯一有效的更新包校验值，已中止更新"
+                                          : "更新包 SHA-256 校验失败，已中止更新");
+                return;
             }
 
             std::filesystem::path payloadPath = dlFile;

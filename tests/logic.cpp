@@ -190,6 +190,11 @@ int main(){
     assert(updater::parseSha256ForAsset(shaSample, "CtrlWard-x64.msi") == "9c8d189f7e2f93e9da20edad6c12b34579df03fd1873ba9f607ba8013ad3158a");
     assert(updater::parseSha256ForAsset(shaSample, "CtrlWard-portable.zip") == "898f03ccc0e3faa75b2f8099dade533bfc0f0e8f53832d791de47a1663663cf0");
     assert(updater::parseSha256ForAsset(shaSample, "missing.zip").empty());
+    assert(updater::parseSha256ForAsset("", "CtrlWard-x64.msi").empty());
+    assert(updater::parseSha256ForAsset(shaSample + shaSample, "CtrlWard-x64.msi").empty());
+    assert(updater::parseSha256ForAsset(string(64, 'z') + "  CtrlWard-x64.msi", "CtrlWard-x64.msi").empty());
+    assert(updater::parseSha256ForAsset(string(64, 'a') + "CtrlWard-x64.msi", "CtrlWard-x64.msi").empty());
+    assert(updater::parseSha256ForAsset(string(64, 'a') + " *CtrlWard-portable.zip", "CtrlWard-portable.zip") == string(64, 'a'));
     auto shaTestFile = dir / L"hash.txt";
     { ofstream f(shaTestFile, ios::binary); f << "abc"; }
     assert(updater::sha256FileHex(shaTestFile) == "ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad");

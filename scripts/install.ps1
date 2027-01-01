@@ -63,6 +63,10 @@ if (-not $msiAsset -or -not (Test-TrustedUrl $msiAsset.browser_download_url)) {
   throw 'Could not find a trusted CtrlWard-x64.msi asset in the latest release.'
 }
 
+if (-not $shaAsset -or -not (Test-TrustedUrl $shaAsset.browser_download_url)) {
+  throw 'Could not find a trusted SHA256.txt in the latest release.'
+}
+
 $tmp = Join-Path ([IO.Path]::GetTempPath()) ('CtrlWard-install-' + [guid]::NewGuid().ToString('N'))
 New-Item -ItemType Directory -Path $tmp -Force | Out-Null
 
@@ -71,22 +75,20 @@ try {
   Write-Host "Downloading CtrlWard $($rel.tag_name)..." -ForegroundColor Cyan
   Download-WithRetry $msiAsset.browser_download_url $msiPath
 
-  if ($shaAsset -and (Test-TrustedUrl $shaAsset.browser_download_url)) {
-    $shaPath = Join-Path $tmp 'SHA256.txt'
-    Download-WithRetry $shaAsset.browser_download_url $shaPath
-    $shaText = Get-Content -LiteralPath $shaPath -Raw
-    $expected = $null
-    foreach ($line in ($shaText -split "`r?`n")) {
-      if ($line -match '^\s*([0-9a-fA-F]{64})\s+\*?CtrlWard-x64\.msi\s*$') {
-        $expected = $Matches[1].ToLowerInvariant()
-        break
-      }
+  $shaPath = Join-Path $tmp 'SHA256.txt'
+  Download-WithRetry $shaAsset.browser_download_url $shaPath
+  $shaText = Get-Content -LiteralPath $shaPath -Raw
+  $expected = $null
+  foreach ($line in ($shaText -split "`r?`n")) {
+    if ($line -match '^\s*([0-9a-fA-F]{64})\s+\*?CtrlWard-x64\.msi\s*$') {
+      if ($expected) { throw 'Duplicate CtrlWard-x64.msi entry in SHA256.txt.' }
+      $expected = $Matches[1].ToLowerInvariant()
     }
-    if (-not $expected) { throw 'Could not find CtrlWard-x64.msi entry in SHA256.txt.' }
-    $actual = Get-Sha256Hex $msiPath
-    if ($actual -ne $expected) { throw "SHA-256 mismatch (expected $expected, got $actual)." }
-    Write-Host 'SHA-256 verified.' -ForegroundColor Green
   }
+  if (-not $expected) { throw 'Could not find CtrlWard-x64.msi entry in SHA256.txt.' }
+  $actual = Get-Sha256Hex $msiPath
+  if ($actual -ne $expected) { throw "SHA-256 mismatch (expected $expected, got $actual)." }
+  Write-Host 'SHA-256 verified.' -ForegroundColor Green
 
   Get-Process -Name 'CtrlWard' -ErrorAction SilentlyContinue | Stop-Process -Force -ErrorAction SilentlyContinue
   Start-Sleep -Milliseconds 300

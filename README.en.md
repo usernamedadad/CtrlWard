@@ -9,6 +9,7 @@
   <p><a href="https://github.com/usernamedadad/CtrlWard/releases"><img src="https://img.shields.io/github/v/release/usernamedadad/CtrlWard?style=flat-square&label=Release&color=e11d48" alt="" /></a> <a href="https://github.com/usernamedadad/CtrlWard/releases"><img src="https://img.shields.io/github/downloads/usernamedadad/CtrlWard/total?style=flat-square&label=Downloads&color=059669" alt="" /></a> <a href="https://github.com/usernamedadad/CtrlWard/stargazers"><img src="https://img.shields.io/github/stars/usernamedadad/CtrlWard?style=flat-square&label=Stars&color=0f172a" alt="" /></a></p>
 
   <p><a href="README.md">简体中文</a> · <strong>English</strong></p>
+  <p><strong><a href="https://github.com/usernamedadad/CtrlWard/releases/latest/download/CtrlWard-x64.msi">Download installer (MSI)</a></strong> · <a href="https://github.com/usernamedadad/CtrlWard/releases/latest/download/CtrlWard-portable.zip">Download portable (ZIP)</a></p>
 </div>
 
 <div align="center">
@@ -32,15 +33,26 @@ Unlike browser bookmarks that pile up endlessly, CtrlWard is built for temporary
 
 Requires **Windows 10 / 11 (64-bit)** with the built-in Microsoft Edge WebView2 Runtime. **No browser extension is needed.**
 
-- **One-line install (PowerShell)** — downloads the latest release, verifies SHA-256, installs silently, and launches:
-  ```powershell
-  irm https://raw.githubusercontent.com/usernamedadad/CtrlWard/main/scripts/install.ps1 | iex
-  ```
-- **Direct download** (always latest, or browse all [Releases](../../releases)):
-  - **Installer**: Download and run [`CtrlWard-x64.msi`](https://github.com/usernamedadad/CtrlWard/releases/latest/download/CtrlWard-x64.msi) (creates Desktop & Start Menu shortcuts).
-  - **Portable**: Download [`CtrlWard-portable.zip`](https://github.com/usernamedadad/CtrlWard/releases/latest/download/CtrlWard-portable.zip), extract completely, and run `CtrlWard.exe`.
+- **[Installer (MSI)](https://github.com/usernamedadad/CtrlWard/releases/latest/download/CtrlWard-x64.msi)** (recommended) — Run the installer to create desktop and Start menu shortcuts.
+- **[Portable (ZIP)](https://github.com/usernamedadad/CtrlWard/releases/latest/download/CtrlWard-portable.zip)** — Extract the entire archive and run `CtrlWard.exe`. No installation required.
+
+[All releases](../../releases) · [Latest SHA256.txt](https://github.com/usernamedadad/CtrlWard/releases/latest/download/SHA256.txt)
+
+Snapshot capture is on by default. When you place a ward, CtrlWard saves a small area around your cursor as an unencrypted PNG on your PC. Turn it off in **Settings → General**.
+
 - **Install with an AI Agent**: paste into your agent:
   > Install CtrlWard from https://github.com/usernamedadad/CtrlWard by downloading the latest `CtrlWard-x64.msi` from GitHub Releases, verifying its SHA-256 against `SHA256.txt`, installing it silently, and launching it.
+
+<details>
+<summary>One-line PowerShell install</summary>
+
+This command downloads and runs the [installation script](scripts/install.ps1). The script verifies the latest MSI against SHA256.txt before silently installing and launching CtrlWard.
+
+```powershell
+irm https://raw.githubusercontent.com/usernamedadad/CtrlWard/main/scripts/install.ps1 | iex
+```
+
+</details>
 
 > Supports **one-click in-app updates** for both Installer and Portable builds while keeping all your wards. Automatic checks can be toggled anytime in **Settings → System**.
 

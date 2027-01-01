@@ -9,6 +9,7 @@
   <p><a href="https://github.com/usernamedadad/CtrlWard/releases"><img src="https://img.shields.io/github/v/release/usernamedadad/CtrlWard?style=flat-square&label=Release&color=e11d48" alt="" /></a> <a href="https://github.com/usernamedadad/CtrlWard/releases"><img src="https://img.shields.io/github/downloads/usernamedadad/CtrlWard/total?style=flat-square&label=Downloads&color=059669" alt="" /></a> <a href="https://github.com/usernamedadad/CtrlWard/stargazers"><img src="https://img.shields.io/github/stars/usernamedadad/CtrlWard?style=flat-square&label=Stars&color=0f172a" alt="" /></a></p>
 
   <p><strong>简体中文</strong> · <a href="README.en.md">English</a></p>
+  <p><strong><a href="https://github.com/usernamedadad/CtrlWard/releases/latest/download/CtrlWard-x64.msi">下载安装版 MSI</a></strong> · <a href="https://github.com/usernamedadad/CtrlWard/releases/latest/download/CtrlWard-portable.zip">下载便携版 ZIP</a></p>
 </div>
 
 <div align="center">
@@ -32,15 +33,26 @@
 
 运行环境：**Windows 10 / 11（64 位）**，依赖系统自带的 Microsoft Edge WebView2 运行时，**无需安装浏览器扩展**。
 
-- **PowerShell 一行安装**（自动下载最新版、校验 SHA-256、静默安装并启动）：
-  ```powershell
-  irm https://raw.githubusercontent.com/usernamedadad/CtrlWard/main/scripts/install.ps1 | iex
-  ```
-- **直接下载**（始终为最新版，也可查看全部 [Releases](../../releases)）：
-  - **安装版**：点击下载 [`CtrlWard-x64.msi`](https://github.com/usernamedadad/CtrlWard/releases/latest/download/CtrlWard-x64.msi) 并运行（自动创建桌面与开始菜单快捷方式）。
-  - **便携版**：点击下载 [`CtrlWard-portable.zip`](https://github.com/usernamedadad/CtrlWard/releases/latest/download/CtrlWard-portable.zip)，完整解压后直接运行 `CtrlWard.exe`。
+- **[安装版 MSI](https://github.com/usernamedadad/CtrlWard/releases/latest/download/CtrlWard-x64.msi)**（推荐）下载后双击安装，自动创建桌面和开始菜单快捷方式。
+- **[便携版 ZIP](https://github.com/usernamedadad/CtrlWard/releases/latest/download/CtrlWard-portable.zip)** 完整解压后运行 `CtrlWard.exe`，无需安装。
+
+[查看所有版本](../../releases) · [下载最新版 SHA256.txt](https://github.com/usernamedadad/CtrlWard/releases/latest/download/SHA256.txt)
+
+默认开启现场截图。插眼时，CtrlWard 会将鼠标附近的画面保存为本地未加密的 PNG。可在「设置 → 常规」关闭。
+
 - **发给 AI Agent 一键安装**：
   > 帮我安装 Windows 桌面工具 CtrlWard（https://github.com/usernamedadad/CtrlWard）：从最新 GitHub Release 下载 `CtrlWard-x64.msi`，核对 `SHA256.txt` 后静默安装并启动。
+
+<details>
+<summary>使用 PowerShell 一行安装</summary>
+
+此命令会下载并执行[安装脚本](scripts/install.ps1)。脚本校验最新版 MSI 的 SHA-256，校验通过后静默安装并启动。
+
+```powershell
+irm https://raw.githubusercontent.com/usernamedadad/CtrlWard/main/scripts/install.ps1 | iex
+```
+
+</details>
 
 > 安装版与便携版均支持在工作台内**一键自动更新**，升级后保留全部眼位；可在「设置 → 系统」随时关闭自动检查。
 
