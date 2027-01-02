@@ -13,7 +13,7 @@
 </div>
 
 <div align="center">
-  <img src=".github/assets/demo-en.gif" width="768" alt="Mark a comment, scroll past it and click the minimap to return to the highlighted comment" />
+  <img src=".github/assets/demo.gif" width="768" alt="Mark a comment, scroll past it, click the minimap to Teleport back, and right-click to clear the ward" />
 </div>
 
 ## Features

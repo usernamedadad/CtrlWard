@@ -13,7 +13,7 @@
 </div>
 
 <div align="center">
-  <img src=".github/assets/demo.gif" width="768" alt="在网页评论上插眼，向下滚动几屏，再点小地图回到高亮的原评论" />
+  <img src=".github/assets/demo.gif" width="768" alt="在网页评论上插眼，向下滚动几屏，点小地图 TP 回到高亮的原评论并右键排眼" />
 </div>
 
 ## 核心功能
