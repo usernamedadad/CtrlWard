@@ -64,6 +64,7 @@ struct Ward {
     Picture picture;
     string uid;
     string tabKey;
+    wstring tabLabel;
     Kind kind = Page;
     wstring name, url, pageUrl, quote;
     bool edge = false;
@@ -778,6 +779,9 @@ inline bool verifyContainerMatch(IUIAutomationElement* container, const wstring&
             }
         }
     }
+    // A post's primary status ID survives display-name changes. A quoted
+    // link elsewhere in the card must never override a different primary ID.
+    if (!xId(anchorId).empty() && !xId(perm).empty()) return sameReplyPage(anchorId,perm);
     if (!anchorAuthor.empty()) {
         if (author != anchorAuthor) {
             // Check if any descendant element matches the exact author name (handles DOM structure changes)
@@ -1228,7 +1232,6 @@ struct Document {
 
         // Priority 2: Find all text nodes matching exact `quote`, then disambiguate via container metadata!
         if (quote.empty()) return false;
-        if(quote.empty())return false;
         VARIANT v{}; v.vt = VT_BSTR; v.bstrVal = SysAllocString(quote.c_str());
         Ptr<IUIAutomationCondition> name, type, both;
         auto hr = ax->CreatePropertyCondition(UIA_NamePropertyId, v, &name); VariantClear(&v);
@@ -1633,6 +1636,8 @@ inline Ward capture(HWND h, POINT p, bool video, bool pageOnly = false, Document
                     }
                 }
             }
+            if(!w.pageUrl.starts_with(L"https://x.com/") && xId(w.anchorId).empty())w.tabLabel.clear();
+            else if(w.tabLabel.empty())w.tabLabel=trim(d.title);
             return w;
         }
         if (video) throw wstring(L"未检测到可跳转的网页视频");

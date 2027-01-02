@@ -21,6 +21,8 @@ import win32con as wc, win32api, win32crypt, psutil
 
 root = pathlib.Path(__file__).resolve().parents[1]
 edge = pathlib.Path(os.environ['ProgramFiles(x86)']) / 'Microsoft/Edge/Application/msedge.exe'
+if '--chrome' in sys.argv:
+    edge = pathlib.Path(os.environ['ProgramFiles']) / 'Google/Chrome/Application/chrome.exe'
 tag = 'WardTabs-' + uuid.uuid4().hex[:10]
 desktop = svc.CreateDesktop(tag, 0, 0x1ff, None)
 workspace = tempfile.TemporaryDirectory(prefix='CtrlWardComments-', ignore_cleanup_errors=True)
@@ -28,10 +30,32 @@ tmp = pathlib.Path(workspace.name)
 procs = []
 
 def launch(args):
+    if args[0]==edge and '--force-ax' in sys.argv:args.insert(1,'--force-renderer-accessibility')
     si = proc.STARTUPINFO()
     si.lpDesktop = tag
     p = proc.CreateProcess(None, subprocess.list2cmdline([str(a) for a in args]), None, None,
                            False, wc.CREATE_NO_WINDOW, None, str(tmp), si)[0]
+    # Edge may hand its isolated profile to a replacement process at startup.
+    if args[0]==edge and win32event.WaitForSingleObject(p,700)==0:
+        profile=next(a for a in args if str(a).startswith('--user-data-dir='))
+        end=time.monotonic()+8
+        while time.monotonic()<end:
+            found=False
+            try: handles=desktop.EnumDesktopWindows()
+            except Exception:
+                time.sleep(.05)
+                continue
+            for h in handles:
+                if gui.GetClassName(h)!='Chrome_WidgetWin_1':continue
+                pid=proc.GetWindowThreadProcessId(h)[1]
+                try:
+                    if profile not in psutil.Process(pid).cmdline():continue
+                    p=win32api.OpenProcess(wc.SYNCHRONIZE|wc.PROCESS_QUERY_INFORMATION|wc.PROCESS_TERMINATE,False,pid)
+                    found=True
+                    break
+                except psutil.Error:continue
+            if found:break
+            time.sleep(.05)
     procs.append(p)
     return p
 
@@ -164,6 +188,15 @@ setInterval(async () => {{
         if(mode==='clip')document.getElementById('media').setAttribute('aria-label','GIF');
         if(mode==='standalone')document.querySelector('.wrap').prepend(document.getElementById('media'));
         window.scrollTo(0,0);report();return;
+    }}
+    if (cmd==='remount') {{
+        const card=document.getElementById('c-alice');
+        const copy=card.cloneNode(true);
+        copy.querySelector('.author').textContent='@AliceRenamed';
+        card.replaceWith(document.createComment('loading'));
+        fetch('/event/loading');
+        setTimeout(()=>document.getElementById('c-bob').before(copy),4300);
+        return;
     }}
     if (cmd==='image-only') {{
         document.getElementById('p-alice').innerHTML='<svg role="img" width="140" height="90"><rect width="140" height="90" fill="blue"/></svg>';
@@ -376,7 +409,7 @@ try:
     bl, bt, br, bb = [int(v) for v in box_str.split()]
     m0 = state['metrics']
     view_left, view_top = bl, bt
-    print(f'Edge rect={er}, exact UIA docbox=({bl},{bt},{br},{bb}), alice={m0["alice"]}, bob={m0["bob"]}, nested={m0["nested"]}', flush=True)
+    print(f'{edge.name} rect={er}, exact UIA docbox=({bl},{bt},{br},{bb}), alice={m0["alice"]}, bob={m0["bob"]}, nested={m0["nested"]}', flush=True)
 
     # 1. Plant Stealth Ward on @Alice's comment AND Single-Target True Ward on @Bob's IDENTICAL-TEXT comment!
     ax_pt = (view_left + m0['alice']['left'] + 90, view_top + (m0['alice']['top'] + m0['alice']['bottom']) // 2)
@@ -447,7 +480,7 @@ try:
                 state['delayed']=mode
                 state['metrics']={}
             for f in ('launch.txt','ack.txt'):(tmp/f).unlink(missing_ok=True)
-            (tmp/'stage.txt').write_text({'legacy':'reply-legacy','image-only':'reply-image'}.get(mode,'reply-return'))
+            (tmp/'stage.txt').write_text({'stale':'reply-stale','legacy':'reply-legacy','image-only':'reply-image'}.get(mode,'reply-return'))
             (tmp/'stage.txt').replace(tmp/'request.txt')
             wait(lambda:(tmp/'launch.txt').exists() or (tmp/'ack.txt').exists(),10,'open or existing')
             if (tmp/'launch.txt').exists():
@@ -499,7 +532,7 @@ try:
             wait(lambda: ev in state['events'] and state['metrics']['vis']=='hidden',6,'original in background')
             time.sleep(.8)
             wait(lambda: not ward_centers(app_proc),3,'no original marker in other tab')
-            attempt(cmd)
+            attempt('stale' if cmd=='opentab:1' else cmd)
             wait(lambda: state['metrics']['vis']=='visible',4,'original selected')
             wait(lambda: len(ward_centers(app_proc))==1,4,'original marker restored')
             assert state['metrics']['scrollY']==0
@@ -514,7 +547,9 @@ try:
         print('double-click from background',round((time.monotonic()-start)*1000),'ms',result,flush=True)
         assert '已传送到位' in result,result
         wait(lambda: state['metrics']['vis']=='visible',4,'teleport selected original')
-        state['cmd']=''
+        state['cmd']='remount'
+        wait(lambda:'loading' in state['events'],3,'reply removed')
+        attempt('remount')
         state['cmd']='image-only'
         wait(lambda: state['metrics']['scrollY']>700,4,'image scrolled away')
         attempt('image-only')

@@ -312,7 +312,7 @@ inline wstring teleport(const Ward& w, RECT& mark, const PreparedTarget* prep = 
     if (w.kind == Quote) {
         auto limit = GetTickCount64() + 9000;
         bool fresh = (d.e && browsertabs::linked(w, d.url));
-        bool retriedBounds = false;
+        bool seen = false;
         for (;;) {
             // Re-verify document URL before scrolling/locating!
             if (!fresh && !matching(h, w, d, false)) return L"页面已切换，未能确认原网址";
@@ -321,10 +321,11 @@ inline wstring teleport(const Ward& w, RECT& mark, const PreparedTarget* prep = 
             if (reason.empty()) break;
             if (reason==L"未确认原文可见") {
                 // Chromium can invalidate the text node as a background tab
-                // becomes visible. Reacquire the document once, on the same tab.
-                if (retriedBounds || GetTickCount64() >= limit || w.picture)
+                // becomes visible. Reacquire the document on the same tab.
+                if (GetTickCount64() >= limit || w.picture)
                     return L"已找到原文，未能滚动到可见位置";
-                retriedBounds = true;
+                if(!seen)limit=min(limit,GetTickCount64()+3200);
+                seen = true;
                 if (!tpwork::wait(120)) return {};
                 if (source.window && !w.tabKey.empty()) {
                     auto active = browsertabs::entries(h, true);
@@ -333,7 +334,9 @@ inline wstring teleport(const Ward& w, RECT& mark, const PreparedTarget* prep = 
                 d = Document{};
                 continue;
             }
-            if (GetTickCount64() >= limit || reason.starts_with(L"有重复")) return reason;
+            if (reason.starts_with(L"有重复")) return reason;
+            if (GetTickCount64() >= limit)
+                return seen ? L"已找到原文，页面更新后无法确认位置" : reason;
             if(!tpwork::wait(220))return {};
         }
     }

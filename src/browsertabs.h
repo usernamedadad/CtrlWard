@@ -79,7 +79,12 @@ inline vector<Entry> entries(HWND h,bool selectedOnly=false){
 }
 inline void remember(HWND h,Ward& w){
     auto tabs=entries(h,true);
+    if(tabs.empty()){
+        tabs=entries(h);
+        erase_if(tabs,[](const Entry& t){return !t.active;});
+    }
     if(tabs.size()==1 && tabs[0].active){
+        w.tabLabel=trim(prop(tabs[0].element.Get(),UIA_NamePropertyId));
         w.tabKey=tabs[0].id;
     }
 }
@@ -154,7 +159,7 @@ inline Recall recall(const Ward& w,const vector<HWND>& windows){
         for(const auto& tab:tabs){
             if(tab.id!=w.tabKey)continue;
             if(!select(tab))return {nullptr,L"原标签页仍在，暂时无法切换"};
-            auto end=GetTickCount64()+(tab.active?550:2600);
+            auto end=GetTickCount64()+(tab.active?1600:2600);
             wstring settledOtherUrl;
             ULONGLONG otherSince=0;
             do{
@@ -178,6 +183,9 @@ inline Recall recall(const Ward& w,const vector<HWND>& windows){
                     if(tabSelected){
                         if(settledOtherUrl!=doc.url){settledOtherUrl=doc.url;otherSince=GetTickCount64();}
                         else if(GetTickCount64()-otherSince>=450){
+                            // A background switch can expose the previous document
+                            // long after the tab strip reports the new selection.
+                            if(!tab.active && (!xId(w.anchorId).empty() || w.pageUrl.starts_with(L"https://x.com/")))continue;
                             // The original tab has clearly navigated to a different loaded webpage
                             // (e.g. clicked another video in the same tab): fall through so TP can reopen cleanly!
                             return {};

@@ -41,6 +41,7 @@ J encode(const Ward& w,bool view=false){
     }
     a["uid"]=w.uid;
     if(!view && w.viewY>=0)a["viewY"]=w.viewY;
+    if(!view && !w.tabLabel.empty())a["tabLabel"]=u(w.tabLabel);
     if(!view && !w.tabKey.empty())a["tabKey"]=w.tabKey;
     if(!view)a["shot"]=w.shot;
     else a["preview"]=!w.shot.empty();
@@ -56,6 +57,7 @@ Picture decodePicture(const J& a){
 Ward decode(const J& a,bool defaultStay=false){
     Ward w; w.uid=a.value("uid","");
     w.name=wide(a.at("name"));w.kind=Kind(a.at("kind").get<int>());w.url=wide(a.at("url"));w.pageUrl=wide(a.value("pageUrl",""));w.at=a.at("at");w.duration=a.at("duration");w.quote=wide(a.at("quote"));w.edge=a.at("edge");
+    w.tabLabel=wide(a.value("tabLabel",""));
     w.tabKey=a.value("tabKey","");w.viewY=clamp(a.value("viewY",-1),-1,10000);
     w.clientKey=wide(a.value("clientKey",""));
     w.mediaTitle=wide(a.value("mediaTitle",""));

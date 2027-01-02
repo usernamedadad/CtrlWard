@@ -11,7 +11,7 @@ int main(){
     auto old=fs::current_path();fs::current_path(dir);
     readDB();assert(book.empty()&&cfg.at("hours")==24);
     Ward a;a.kind=Quote;a.name=L"体验 <test>";a.quote=L"2026年的问候";a.url=L"https://x.com/KhalidKhaleal/status/2117801381105127478";a.pageUrl=L"https://x.com/thread/status/123";a.edge=true;a.expires=100;a.pinned=true;
-    a.tabKey="123.123.456:42.768.";
+    a.tabKey="123.123.456:42.768.";a.tabLabel=L"Thread / X";
     a.hasContentAnchor=true;a.anchorId=a.url;a.anchorAuthor=L"@KhalidKhaleal";a.anchorContext=L"2026-12-28";a.anchorOffX=42;a.anchorOffY=18;a.anchorW=320;a.anchorH=48;
     Ward oldReply;oldReply.hasContentAnchor=true;oldReply.layout={50,50,1200,1000};
     oldReply.relY=322;oldReply.anchorOffY=12;
@@ -154,6 +154,7 @@ int main(){
     book.resize(5);
     assert(cfg.at("hours")==32&&book.at(0).items[1].at==80&&book[1].items[0].at==1420.0&&book[3].at==52.1);
     assert(book[0].layout.left==5&&book[2].shot=="test"&&book[2].quote==a.quote&&book[2].pageUrl==a.pageUrl);
+    assert(book[2].tabLabel==a.tabLabel && !encode(book[2],true).contains("tabLabel"));
     assert(book[2].viewY==a.viewY && book[2].tabKey==a.tabKey && !encode(book[2],true).contains("tabKey"));
     assert(book[2].hasContentAnchor&&book[2].anchorId==a.anchorId&&book[2].anchorAuthor==a.anchorAuthor&&book[2].anchorOffX==42&&book[2].anchorOffY==18&&book[2].anchorW==320&&book[2].anchorH==48);
     assert(book[4].mediaTitle==app.mediaTitle && book[4].quote==app.quote);

@@ -94,6 +94,40 @@ inline wstring returnToReply(const Ward& w,const ReplyRoutes& routes,RECT& mark,
     };
     if(!original)find();
     if(!original && !detail && tpwork::wait(150))find();
+    // If Chromium recreated the tab object, its runtime ID changed.
+    // A unique label in the original process is only a candidate. Require
+    // verified selection AND matching URL before using any page coordinates.
+    if(!original && !detail && !w.tabLabel.empty()){
+        Ward candidate=w;
+        HWND window=nullptr;
+        browsertabs::Entry previous;
+        for(auto h:topWindows()){
+            if(!browsertabs::matchesBrowser(h,w))continue;
+            auto prefix=browsertabs::processKey(h);
+            if(prefix.empty() || (!w.tabKey.empty() && !w.tabKey.starts_with(prefix)))continue;
+            auto tabs=browsertabs::entries(h);
+            for(auto& t:tabs){
+                if(t.active || trim(prop(t.element.Get(),UIA_NamePropertyId))!=w.tabLabel)continue;
+                if(window || t.id.empty())return L"有同名标签页，请切回原页再传送";
+                window=h;candidate.tabKey=t.id;
+                for(auto& old:tabs)if(old.active)previous=old;
+            }
+        }
+        if(window){
+            auto recovered=browsertabs::recall(candidate,{window});
+            if(!recovered.window){
+                auto selected=browsertabs::entries(window,true);
+                if(previous.element && selected.size()==1 && selected.front().id==candidate.tabKey){
+                    previous.active=false;browsertabs::select(previous);
+                }
+                return L"无法确认原标签页，请切回原页再传送";
+            }
+            original=window;
+            Document d;
+            if(!xDocument(window,w,d) || !browsertabs::linked(w,d.url))return L"原标签页已切换";
+            originUrl=d.url;
+        }
+    }
     auto end=GetTickCount64()+11500;
     if(!original && !detail){
         Ward target=w;target.url=reopen;
@@ -107,7 +141,7 @@ inline wstring returnToReply(const Ward& w,const ReplyRoutes& routes,RECT& mark,
         tpwork::ReplyWatch watch(h);
         bool direct=routes.direct(url);
         unsigned steps=0;
-        bool expanded=false;
+        bool expanded=false, seen=false;
         while(!tpwork::cancelled() && GetTickCount64()<until){
             if(!IsWindow(h))return -1;
             Document d;
@@ -143,9 +177,14 @@ inline wstring returnToReply(const Ward& w,const ReplyRoutes& routes,RECT& mark,
 #endif
             }
             // Once the identity is known, never page past it or fall through to another thread.
-            if(reason==L"未确认原文可见")return 3;
+            if(reason==L"未确认原文可见"){
+                // A virtualized list may replace the node during ScrollIntoView.
+                seen=true;
+                if(!tpwork::wait(120))return -1;
+                continue;
+            }
             if(reason.starts_with(L"有重复"))return 4;
-            if(!direct && pages.requested && !expand && steps<4 && GetTickCount64()>=scrollAt){
+            if(!seen && !direct && pages.requested && !expand && steps<4 && GetTickCount64()>=scrollAt){
                 // Only scroll the new thread once it has rendered posts.
                 VARIANT v{};v.vt=VT_I4;v.lVal=UIA_HyperlinkControlTypeId;
                 Ptr<IUIAutomationCondition> links;Element link;
@@ -155,9 +194,9 @@ inline wstring returnToReply(const Ward& w,const ReplyRoutes& routes,RECT& mark,
             }
             tpwork::wait(direct && GetTickCount64()-started<1500?100:260);
         }
-        return 0;
+        return seen?3:0;
     };
-    int result=original?locate(original,originUrl,false,pages.requested?7900:3000):0;
+    int result=original?locate(original,originUrl,false,pages.requested?7900:6200):0;
     if(!result && !source.window && detail && !tpwork::cancelled())
         result=locate(detail,routes.reply,false,2300);
     if(!result && original && !routes.direct(originUrl) && !tpwork::cancelled())

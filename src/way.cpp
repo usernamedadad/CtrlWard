@@ -829,9 +829,8 @@ void retire(int i) {
         if (s.savedWardIdx == i) {
             if (IsWindowVisible(s.hwnd) && killWardSlot(k, killed == 0)) killed++;
             else s.hide();
-        } else if (s.savedWardIdx > i) {
-            s.savedWardIdx--;
         }
+        // Trash preserves book indices. Only onBookIndexErased shifts later slots.
     }
     if (commit()) {
         invalidateAllWindowStates();

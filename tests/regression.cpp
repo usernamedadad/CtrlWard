@@ -291,6 +291,12 @@ static void checkState() {
         handleWardPopMsg(wardPop,WM_LBUTTONUP,0,MAKELPARAM(wardPopW-12,wardPopH/2));
         book.clear();readDB();
         assert(wardIndex(originalUid)==2 && book[2].removed && !book[1].removed && !book[0].removed);
+        // Moving #0 to trash must not reassign the still-live slot for #1.
+        b.hide(); b.kind=0; b.boundWin=h; b.persistent=true; b.savedWardIdx=1;
+        auto survivor=book[1].uid;
+        retire(0);
+        assert(book[0].removed && b.active() && b.savedWardIdx==1 && book.at(b.savedWardIdx).uid==survivor);
+        b.hide();
         DestroyWindow(wardPop); wardPop = nullptr;
         uiSurfaces.clear();
 
@@ -403,6 +409,19 @@ static void checkState() {
                 assert(dsp.stripResId != 0 && dsp.totalFrames > 0 && dsp.dur > 0.f);
                 auto dstp = getScaledStripByRes(dsp.stripResId, 128, false, dsp.gridCols, dsp.totalFrames);
                 assert(dstp != nullptr && dstp->frameCount == dsp.totalFrames && !dstp->px.empty());
+            }
+            // Exercise the actual clear transition for both ward types.
+            for (auto name : {"pizza","penguin","hotdog","kkoma"}) for(bool red : {false,true}){
+                auto key=red?"redPreset":"greenPreset";
+                auto prior=cfg.at(key);
+                cfg[key]=name;
+                a.hide();a.kind=red?1:0;a.persistent=true;a.pureVfx=true;
+                a.w=a.h=248; a.center={-4000,-4000}; a.pos=a.center;
+                bindSkinToSlot(a,red);
+                assert(a.use3dStrip && killWardSlot(0,false));
+                assert(a.kind==4 && !a.persistent && !a.pureVfx && a.savedWardIdx==-1);
+                assert(a.deathRed==red && a.deathSpec.stripResId==assets::skinDeathSpec(name,red).stripResId);
+                a.hide();cfg[key]=prior;
             }
             auto dspRed = assets::skinDeathSpec("default", true);
             assert(dspRed.stripResId == assets::DeathRed && getScaledStripByRes(dspRed.stripResId, 128, false, dspRed.gridCols, dspRed.totalFrames) != nullptr);
@@ -666,8 +685,9 @@ static void CALLBACK castCommand(HWND,UINT,UINT_PTR,DWORD) {
         ofstream("ack.txt")<<"queued";
         return;
     }
-    if(cmd=="reply-return" || cmd=="reply-legacy" || cmd=="reply-image"){
+    if(cmd=="reply-stale" || cmd=="reply-return" || cmd=="reply-legacy" || cmd=="reply-image"){
         auto w=book.at(0);
+        if(cmd=="reply-stale"){w.tabKey+="999.";assert(!w.tabLabel.empty());}
         if(cmd=="reply-legacy")w.viewY=-1;
         if(cmd=="reply-image"){
             w.quote.clear(); w.kind=Page;
