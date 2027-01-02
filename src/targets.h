@@ -1585,8 +1585,23 @@ inline Ward capture(HWND h, POINT p, bool video, bool pageOnly = false, Document
                 // quote/permalink is captured OR cursor is directly inside a video player!
                 for (int i = 0; i < 5; i++) {
                     HWND topH = GetAncestor(WindowFromPoint(p), GA_ROOT);
+                    DWORD topCloaked = 0;
+                    if (topH) DwmGetWindowAttribute(topH, DWMWA_CLOAKED, &topCloaked, sizeof(topCloaked));
                     wchar_t topCls[32]{}; if (topH) GetClassNameW(topH, topCls, 32);
-                    if (topH != h && wcscmp(topCls, L"WayWardHit") && wcscmp(topCls, L"WayFX")) throw wstring(L"目标被遮挡，请重新插眼");
+                    bool ownOv = topH && (!wcscmp(topCls, L"WayWardHit") || !wcscmp(topCls, L"WayFX") || !wcscmp(topCls, L"WayMap") || !wcscmp(topCls, L"WayMapPreview"));
+                    if (topH != h && (topCloaked || ownOv)) {
+                        HWND resolved = nullptr;
+                        for (HWND wnd = GetTopWindow(nullptr); wnd; wnd = GetWindow(wnd, GW_HWNDNEXT)) {
+                            if (!IsWindowVisible(wnd) || IsIconic(wnd)) continue;
+                            DWORD c2 = 0; DwmGetWindowAttribute(wnd, DWMWA_CLOAKED, &c2, sizeof(c2));
+                            if (c2) continue;
+                            wchar_t cls2[32]{}; GetClassNameW(wnd, cls2, 32);
+                            if (!wcscmp(cls2, L"WayWardHit") || !wcscmp(cls2, L"WayFX") || !wcscmp(cls2, L"WayMap") || !wcscmp(cls2, L"WayMapPreview") || !wcscmp(cls2, L"WayTip") || !wcscmp(cls2, L"WayFlash")) continue;
+                            RECT wr{}; if (GetWindowRect(wnd, &wr) && PtInRect(&wr, p)) { resolved = wnd; break; }
+                        }
+                        if (resolved) topH = resolved;
+                    }
+                    if (topH != h && !ownOv) throw wstring(L"目标被遮挡，请重新插眼");
                     inVideo = false;
                     frameTitle.clear();
                     ah={};

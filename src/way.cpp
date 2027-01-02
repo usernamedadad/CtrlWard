@@ -51,6 +51,7 @@ void invalidateAllWindowStates() {
     for (auto& [_, st] : winStates) {
         st.version++;
         st.confirmedUrl.clear();
+        st.activeTab.clear();
         st.urlKnown = false;
         st.lastProbeMs = 0;
         if (st.probeInFlight) st.recheckNeeded = true;
@@ -152,8 +153,7 @@ void drawTip() {
     if (GetMonitorInfo(MonitorFromPoint(cur, MONITOR_DEFAULTTONEAREST), &mi)) work = mi.rcWork;
     else SystemParametersInfo(SPI_GETWORKAREA, 0, &work, 0);
 
-    UINT dpi = tip ? GetDpiForWindow(tip) : 0;
-    if (!dpi) dpi = GetDpiForSystem();
+    UINT dpi = dpiForPoint(cur);
     float sc = max(1.f, dpi / 96.f);
 
     // Measure text width so short toasts stay sleek & compact (Dynamic Island style)
@@ -454,7 +454,7 @@ CastOrigin rememberOrigin(HWND h) {
     auto title = getWindowTitle(h);
     auto& st = winStates[h];
     if (!st.lastTitle.empty() && st.lastTitle != title) {
-        ++st.version; st.confirmedUrl.clear(); st.urlKnown = false;
+        ++st.version; st.confirmedUrl.clear(); st.activeTab.clear(); st.urlKnown = false;
         hideWindowSavedWards(h);
     }
     st.lastTitle = title;
@@ -616,7 +616,7 @@ void plant(Pick t, bool permanent, CastOrigin origin = {}) {
         auto title = getWindowTitle(t.h);
         auto& st = winStates[t.h];
         if (!st.lastTitle.empty() && st.lastTitle != title) {
-            ++st.version; st.confirmedUrl.clear(); st.urlKnown = false;
+            ++st.version; st.confirmedUrl.clear(); st.activeTab.clear(); st.urlKnown = false;
             hideWindowSavedWards(t.h);
         }
         st.lastTitle = title;
@@ -958,8 +958,7 @@ int hitWardPop(int x, int y) {
 void renderWardPop(const POINT* pos = nullptr) {
     if (!wardPop || wardPopW <= 0 || wardPopH <= 0) return;
     int n = wardPopBtnCount();
-    UINT dpi = GetDpiForWindow(wardPop);
-    if (!dpi) dpi = GetDpiForSystem();
+    UINT dpi = dpiForPoint(pos ? *pos : wardPopAnchor);
     float sc = dpi / 96.f;
     presentLayered(wardPop, wardPopW, wardPopH, pos, 250, [&](Gdiplus::Graphics& g) {
         using namespace Gdiplus;
@@ -1007,8 +1006,7 @@ void onWardClicked(int slotIdx) {
     wardPopPureVfx = pure;
     wardPopHover = -1;
     wardPopAnchor = s.center;
-    UINT dpi = s.boundWin ? GetDpiForWindow(s.boundWin) : GetDpiForSystem();
-    if (!dpi) dpi = 96;
+    UINT dpi = dpiForPoint(s.center);
     wardPopW = MulDiv(pure ? 74 : 186, dpi, 96);
     wardPopH = MulDiv(36, dpi, 96);
 
@@ -1054,13 +1052,20 @@ LRESULT handleWardPopMsg(HWND h, UINT m, WPARAM a, LPARAM b) {
         if(k<0 || slotIdx<0 || slotIdx>=FX_SLOTS) return 0;
         const auto& slot=fxPool[slotIdx];
         if(!slot.active() || !slot.persistent) return 0;
-        if(pure ? !slot.pureVfx : (wIdx<0 || book[wIdx].removed || slot.savedWardIdx!=wIdx))return 0;
+        bool slotPure = slot.pureVfx || slot.savedWardIdx < 0 || slot.savedWardIdx >= (int)book.size() || book[slot.savedWardIdx].removed;
+        if(pure ? !slotPure : (wIdx<0 || book[wIdx].removed || slot.savedWardIdx!=wIdx))return 0;
         if (pure) {
-            if (slotIdx >= 0 && slotIdx < FX_SLOTS && fxPool[slotIdx].active()) {
+            bool hasSlot = (slotIdx >= 0 && slotIdx < FX_SLOTS && fxPool[slotIdx].active());
+            bool isRed = hasSlot && (fxPool[slotIdx].kind == 1);
+            if (hasSlot) {
                 c = fxPool[slotIdx].center;
-                fxPool[slotIdx].hide();
+                if (!killWardSlot(slotIdx, true)) {
+                    fxPool[slotIdx].hide();
+                    spawnPoolFX(4, c, true, nullptr, false, isRed);
+                }
+            } else {
+                spawnPoolFX(4, c, true, nullptr, false, isRed);
             }
-            spawnPoolFX(4, c, true);
         } else if (k == 0) {
             // 隐藏：仅关闭此眼位的桌面常驻，保留记录
             setWardStay(wIdx, false, true);
@@ -1116,8 +1121,8 @@ void command(J req) {
         }
         return;
     }
-    if (op == "checkUpdate") { appUpdater.checkNow(false); return; }
-    if (op == "installUpdate") { appUpdater.startInstall(binary()); return; }
+    if (op == "checkUpdate") { KillTimer(hub, 12); appUpdater.checkNow(false); return; }
+    if (op == "installUpdate") { KillTimer(hub, 12); appUpdater.startInstall(binary()); return; }
     if (op == "openReleases") {
         auto url = wide(appUpdater.releaseUrl());
         if (updater::isAllowedUpdateUrl(url)) ShellExecuteW(nullptr, L"open", url.c_str(), nullptr, nullptr, SW_SHOWNORMAL);
@@ -1370,6 +1375,12 @@ void command(J req) {
         if (j >= 0 && j < (int)w.items.size()) {
             retireShots(w.items[j]);
             w.items.erase(w.items.begin() + j);
+            for (auto& s : fxPool) {
+                if (!s.active() || s.pureVfx || s.savedWardIdx != i) continue;
+                if (s.savedItemIdx == j) s.hide();
+                else if (s.savedItemIdx > j) s.savedItemIdx--;
+            }
+            invalidateAllWindowStates();
         }
     }
     commit();
@@ -1969,6 +1980,7 @@ void scheduleWindowProbe(HWND h, bool force) {
         st.lastTitle = snapTitle;
         st.version++;
         st.confirmedUrl.clear();
+        st.activeTab.clear();
         st.urlKnown = false;
         hideWindowSavedWards(h, true);
     } else if (st.lastTitle.empty()) {
@@ -2139,6 +2151,7 @@ void onWindowTitleEvent(HWND h) {
     st.lastTitle = newTitle;
     st.version++;
     st.confirmedUrl.clear();
+    st.activeTab.clear();
     st.urlKnown = false;
     // Immediately clear BOTH transient animations and persistent wards + hitboxes belonging to old page!
     hideWindowSavedWards(h, true);
@@ -2229,7 +2242,8 @@ void popup(bool remove) {
         AppendMenu(m, MF_STRING | (vfx ? MF_CHECKED : 0), 5, L"纯特效模式（不记录眼位）");
         AppendMenu(m, MF_STRING, 6, L"清屏排掉屏幕眼位");
         AppendMenu(m, MF_STRING, 2, L"切换小地图 / 悬浮球");
-        AppendMenu(m, MF_STRING, 4, cfg.value("sound", true) ? L"静音" : L"开启音效");
+        bool isMuted = !cfg.value("sound", true) || cfg.value("soundMode", "native") == "off";
+        AppendMenu(m, MF_STRING, 4, isMuted ? L"开启音效" : L"静音");
         AppendMenu(m, MF_STRING, 3, L"退出 CtrlWard");
     }
     POINT p; GetCursorPos(&p); SetForegroundWindow(hub);
@@ -2245,7 +2259,12 @@ void popup(bool remove) {
     }
     if (k == 6) shatterAllScreenWards();
     if (k == 2) { cfg["map"] = cfg["map"] == 0 ? 1 : 0; commit(); }
-    if (k == 4) { cfg["sound"] = !cfg.value("sound", true); commit(); }
+    if (k == 4) {
+        bool isMuted = !cfg.value("sound", true) || cfg.value("soundMode", "native") == "off";
+        cfg["sound"] = isMuted;
+        cfg["soundMode"] = isMuted ? "native" : "off";
+        commit();
+    }
     if (k == 3) PostQuitMessage(0);
 }
 
@@ -2401,10 +2420,12 @@ LRESULT route(HWND h, UINT m, WPARAM a, LPARAM b) {
             }
             return 0;
         }
+        if (m == WM_CAPTURECHANGED) { dragging = false; moved = false; return 0; }
         if (m == WM_LBUTTONDOWN) { hideMapPreview(); SetCapture(h); dragging = true; moved = false; GetCursorPos(&dragStart); GetWindowRect(h, &mapStart); return 0; }
         if (m == WM_LBUTTONUP) {
+            if (!dragging) return 0;
             dragging = false; ReleaseCapture();
-            if (moved) { RECT r; GetWindowRect(h, &r); cfg["x"] = r.left; cfg["y"] = r.top; commit(); }
+            if (moved) { RECT r; GetWindowRect(h, &r); cfg["x"] = r.left; cfg["y"] = r.top; saveConfig(false, false, true); }
             else { int i = hitMap(pt.x, pt.y); hideMapPreview(); if (i >= 0) go(recent[i]); else toggle(); }
             return 0;
         }
@@ -2416,6 +2437,19 @@ LRESULT route(HWND h, UINT m, WPARAM a, LPARAM b) {
         }
     }
     if (h == hub) switch (m) {
+    case WM_CLOSE:
+        flushPendingCfgWrite();
+        PostQuitMessage(0);
+        return 0;
+    case WM_QUERYENDSESSION:
+        return TRUE;
+    case WM_ENDSESSION:
+        if (a) {
+            flushPendingCfgWrite();
+            PostQuitMessage(0);
+        }
+        return 0;
+    case stripworker::WM_STRIP_READY: onStripReady(uint64_t(b)); return 0;
     case WM_APP + 35: chooseFile(a != 0); return 0;
     case WM_APP + 36: if (importSkins(a != 0)) { rebindActiveWardSkins(); tickFX(); commit(); } return 0;
     case WM_APP + 37: if (!busy && !action) { int ix=wardIndex(pendingAppendUid); if(b>=0 && (ix<0 || book[ix].removed))return 0; closePanel(); selectMode(ix); } return 0;
@@ -2440,6 +2474,7 @@ LRESULT route(HWND h, UINT m, WPARAM a, LPARAM b) {
                 st.lastTitle = nowTitle;
                 st.version++;
                 st.confirmedUrl.clear();
+                st.activeTab.clear();
                 st.urlKnown = false;
                 hideWindowSavedWards(wh, true);
             }
@@ -2457,6 +2492,7 @@ LRESULT route(HWND h, UINT m, WPARAM a, LPARAM b) {
                 // Page identity uncertain (e.g., loading / unreadable) -> hide saved wards, keep archive intact!
                 st.urlKnown = false;
                 st.confirmedUrl.clear();
+                st.activeTab.clear();
                 ++st.version;
                 hideWindowSavedWards(wh, true);
                 if (needRecheck) scheduleWindowProbe(wh, true);
@@ -2571,7 +2607,7 @@ LRESULT route(HWND h, UINT m, WPARAM a, LPARAM b) {
                 if (cueOwner && cueInterrupted(flags,drag)) dismissCue();
                 if (drag || (flags & (RI_MOUSE_WHEEL | RI_MOUSE_HWHEEL | RI_MOUSE_LEFT_BUTTON_UP))) {
                     POINT p{};
-                    HWND window = GetCursorPos(&p) ? GetAncestor(WindowFromPoint(p),GA_ROOT) : nullptr;
+                    HWND window = GetCursorPos(&p) ? realWindowAtPoint(p, false) : nullptr;
                     if(drag || (flags & (RI_MOUSE_WHEEL | RI_MOUSE_HWHEEL)))tpwork::userScroll(window);
                     if (window && winStates.contains(window)) {
                         const auto& state=winStates.at(window);
@@ -2750,7 +2786,17 @@ LRESULT route(HWND h, UINT m, WPARAM a, LPARAM b) {
             QUERY_USER_NOTIFICATION_STATE state{};
             SHQueryUserNotificationState(&state);
             bool stop = cfg.value("fullscreen", true) && (state == QUNS_RUNNING_D3D_FULL_SCREEN || state == QUNS_PRESENTATION_MODE);
-            if (paused != stop) { paused = stop; if (paused && collecting) cancelBatch(); display(); tickFX(); shortcuts(); }
+            if (paused != stop) {
+                paused = stop;
+                if (paused) {
+                    if (collecting) cancelBatch();
+                    if (action) dismiss();
+                    closeWardPop();
+                    if (cueOwner) dismissCue();
+                }
+                display(); tickFX(); shortcuts(); syncContentTracker();
+                if (!paused) pollVisibleWindows();
+            }
         }
         if (a == 1 && !action && !busy && !paused && !collecting && !holding) {
             if (expire(book, time(nullptr))) {
@@ -2786,12 +2832,20 @@ int WINAPI wWinMain(HINSTANCE inst, HINSTANCE, PWSTR arg, int) {
     testing = wstring(arg) == L"--test";
     labMode = wstring(arg) == L"--lab";
     SetProcessDpiAwarenessContext(DPI_AWARENESS_CONTEXT_PER_MONITOR_AWARE_V2);
+    const wchar_t* hubCls = testing ? L"WayLab" : labMode ? L"WayLabRun" : L"WayHub";
     auto mutex = CreateMutex(nullptr, FALSE, testing ? L"Local\\WayLab" : labMode ? L"Local\\WayLabRun" : L"Local\\WayHub");
     if (!mutex || GetLastError() == ERROR_ALREADY_EXISTS) {
-        auto h = FindWindow(L"WayHub", nullptr);
+        auto h = FindWindow(hubCls, nullptr);
         if (h && !testing) {
-            if (fs::path(exe(h)) != binary())
-                MessageBox(nullptr, L"另一个位置的旧版程序正在运行。请先右击托盘图标退出旧版，再打开 CtrlWard。", L"CtrlWard", MB_OK | MB_ICONINFORMATION);
+            bool sameBin = false;
+            auto otherExe = exe(h);
+            if (!otherExe.empty()) {
+                error_code ec;
+                sameBin = fs::equivalent(fs::path(otherExe), binary(), ec) && !ec;
+                if (!sameBin) sameBin = (_wcsicmp(otherExe.c_str(), binary().c_str()) == 0);
+            }
+            if (!otherExe.empty() && !sameBin)
+                MessageBox(nullptr, L"另一个位置的旧版程序正在运行。请先右击托盘图标退出旧版，再打开 CtrlWard。", L"CtrlWard", MB_OK | MB_ICONINFORMATION | MB_SETFOREGROUND);
             else PostMessage(h, iconMsg, 0, WM_LBUTTONUP);
         }
         return 0;
@@ -2818,7 +2872,8 @@ int WINAPI wWinMain(HINSTANCE inst, HINSTANCE, PWSTR arg, int) {
         return CreateWindowEx(ex, name, title, style, CW_USEDEFAULT, 0, width, height, nullptr, nullptr, inst, nullptr);
     };
 
-    hub    = create(testing ? L"WayLab" : labMode ? L"WayLabRun" : L"WayHub", WS_EX_TOOLWINDOW, WS_POPUP, L"");
+    hub    = create(hubCls, WS_EX_TOOLWINDOW, WS_POPUP, L"");
+    ChangeWindowMessageFilterEx(hub, iconMsg, MSGFLT_ALLOW, nullptr);
     panel  = create(L"WayDesk", 0, WS_OVERLAPPEDWINDOW, L"CtrlWard", min(1320, GetSystemMetrics(SM_CXSCREEN) - 60), min(860, GetSystemMetrics(SM_CYSCREEN) - 80));
     applyPanelTheme(cfg.value("theme", "dark") != "light");
     SetWindowPos(panel, nullptr, 0, 0, 0, 0, SWP_FRAMECHANGED | SWP_NOMOVE | SWP_NOSIZE | SWP_NOZORDER | SWP_NOACTIVATE);

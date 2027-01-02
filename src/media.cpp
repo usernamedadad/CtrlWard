@@ -185,10 +185,13 @@ Playback mediaForApp(const std::wstring& appHint, const std::wstring& page, cons
         };
 
         auto cands = collect(true);
-        // Fallback for browsers whose Windows AUMID is an opaque hash (e.g. Firefox) when title/duration matches unambiguously
-        if (seekTo < 0 && cands.empty() && !hint.empty() && (!expected.empty() || !normPage.empty())) {
-            auto any = collect(false);
-            for (auto& c : any) if (c.score >= 75) cands.push_back(std::move(c));
+        // Fallback for browsers whose Windows AUMID is an opaque hash (e.g. Firefox/Zen) when title/duration matches unambiguously
+        if (cands.empty() && !hint.empty() && (!expected.empty() || !normPage.empty())) {
+            int minScore = (seekTo < 0) ? 75 : 90;
+            if (seekTo < 0 || (!expected.empty() && expectedDuration > 0)) {
+                auto any = collect(false);
+                for (auto& c : any) if (c.score >= minScore) cands.push_back(std::move(c));
+            }
         }
         if (cands.empty()) return {};
 
@@ -211,10 +214,16 @@ Playback mediaForApp(const std::wstring& appHint, const std::wstring& page, cons
         auto chosen = pick->session;
         Playback result = pick->pb;
         if (seekTo >= 0) {
-            if ((stillCurrent && !stillCurrent()) || (cancelled && cancelled())) return {};
+            if (cancelled && cancelled()) return {};
             // Already landed on target (e.g. reopened directly via ?t=): skip needless re-buffer seek!
-            if (std::abs(result.time - seekTo) <= 1.2) return result;
-            if (!result.seek || seekTo > result.duration || !timed(chosen.TryChangePlaybackPositionAsync((int64_t)(seekTo * 1e7)))) return {};
+            if (std::abs(result.time - seekTo) <= 1.2) {
+                if (stillCurrent && !stillCurrent()) return {};
+                return result;
+            }
+            // Check seekability BEFORE invoking stillCurrent() so unseekable buffering samples don't prematurely abort retries!
+            if (!result.seek || seekTo > result.duration) return {};
+            if (stillCurrent && !stillCurrent()) return {};
+            if (!timed(chosen.TryChangePlaybackPositionAsync((int64_t)(seekTo * 1e7)))) return {};
             // Allow up to 3.2s for real-internet DASH/HLS buffering to settle on the target keyframe.
             for (int i = 0; i < 32; i++) {
                 Sleep(100);

@@ -112,8 +112,7 @@ inline shared_ptr<const FloatClip> parseWavTo48k(const vector<unsigned char>& wa
 
 inline void audioThread() {
     HWAVEOUT hwo = nullptr;
-    HANDLE doneEv = CreateEventW(nullptr, FALSE, FALSE, nullptr);
-    wakeEvent.store(doneEv);
+    HANDLE doneEv = wakeEvent.load();
     WAVEFORMATEX outFmt{};
     outFmt.wFormatTag = WAVE_FORMAT_PCM;
     outFmt.nChannels = 2;
@@ -274,13 +273,14 @@ inline void audioThread() {
     }
 
     closeDevice();
-    wakeEvent.store(nullptr);
-    if (doneEv) CloseHandle(doneEv);
     running.store(false);
 }
 
 inline void ensureStarted() {
+    lock_guard<mutex> lk(mtx);
     if (running.load()) return;
+    if (worker.joinable()) worker.join();
+    if (!wakeEvent.load()) wakeEvent.store(CreateEventW(nullptr, FALSE, FALSE, nullptr));
     stopReq.store(false);
     running.store(true);
     worker = thread(audioThread);
@@ -298,11 +298,17 @@ inline void playClip(int cacheKey, const vector<unsigned char>& wav, int interru
 }
 
 inline void shutdown() {
-    stopReq.store(true);
+    HANDLE ev = nullptr;
+    {
+        lock_guard<mutex> lk(mtx);
+        stopReq.store(true);
+        ev = wakeEvent.load();
+        if (ev) SetEvent(ev);
+    }
     cv.notify_all();
-    if (HANDLE ev = wakeEvent.load()) SetEvent(ev);
     if (worker.joinable()) worker.join();
     lock_guard<mutex> lk(mtx);
+    if (HANDLE oldEv = wakeEvent.exchange(nullptr)) CloseHandle(oldEv);
     pendingQueue.clear();
     clipCache.clear();
 }
@@ -438,19 +444,112 @@ struct ScaledStripCache {
             return seq!=a && seq!=b;
         });
     }
+    shared_ptr<RawStrip> findCached(int resId, int targetFramePx) {
+        targetFramePx = clamp(targetFramePx, 64, 320);
+        uint64_t key = makeKey(resId, targetFramePx);
+        lock_guard<mutex> lk(mtx);
+        if (auto it = scaled.find(key); it != scaled.end() && it->second.strip) {
+            it->second.useSeq = ++seq;
+            return it->second.strip;
+        }
+        return {};
+    }
     void clear() { lock_guard<mutex> lk(mtx); scaled.clear(); sources.clear(); seq = 0; }
 };
 ScaledStripCache scaledStrips;
 atomic<uint64_t> prewarmGen{0};
-mutex prewarmThreadMtx;
-thread prewarmThread;
 unordered_map<int, HCURSOR> wardCursorCache;
 unordered_map<string, unique_ptr<Gdiplus::Bitmap>> previewShotCache;
 
+namespace stripworker {
+constexpr UINT WM_STRIP_READY = WM_APP + 44;
+struct Job {
+    int resId = 0, targetPx = 128, gridCols = 0, totalFrames = 0;
+    uint64_t gen = 0;
+    bool isUrgent = false;
+};
+inline mutex mtx;
+inline condition_variable cv;
+inline bool stopReq = false, started = false, hasUrgent = false;
+inline Job urgentJob{};
+inline vector<Job> prewarmJobs;
+inline thread worker;
+inline atomic<uint64_t> previewReqGen{0};
+struct PendingPreview {
+    uint64_t gen = 0;
+    int kind = 0;
+    POINT pt{};
+    int resId = 0, targetPx = 0;
+};
+inline PendingPreview pendingPreview{};
+void runJob(const Job& j);
+inline void loop() {
+    while (true) {
+        Job job{};
+        {
+            unique_lock<mutex> lk(mtx);
+            cv.wait(lk, [] { return stopReq || hasUrgent || !prewarmJobs.empty(); });
+            if (stopReq) break;
+            if (hasUrgent) {
+                job = urgentJob;
+                hasUrgent = false;
+            } else {
+                job = prewarmJobs.front();
+                prewarmJobs.erase(prewarmJobs.begin());
+            }
+        }
+        SetThreadPriority(GetCurrentThread(), job.isUrgent ? THREAD_PRIORITY_NORMAL : THREAD_PRIORITY_BELOW_NORMAL);
+        runJob(job);
+    }
+}
+inline void ensureStarted() {
+    lock_guard<mutex> lk(mtx);
+    if (started) return;
+    stopReq = false;
+    started = true;
+    worker = thread(loop);
+}
+inline void requestUrgent(const Job& j) {
+    ensureStarted();
+    {
+        lock_guard<mutex> lk(mtx);
+        urgentJob = j;
+        hasUrgent = true;
+    }
+    cv.notify_one();
+}
+inline void setPrewarm(vector<Job> jobs) {
+    ensureStarted();
+    {
+        lock_guard<mutex> lk(mtx);
+        prewarmJobs = move(jobs);
+    }
+    cv.notify_one();
+}
+inline void clearPrewarm() {
+    lock_guard<mutex> lk(mtx);
+    prewarmJobs.clear();
+    hasUrgent = false;
+}
+inline void shutdown() {
+    {
+        lock_guard<mutex> lk(mtx);
+        stopReq = true;
+        hasUrgent = false;
+        prewarmJobs.clear();
+    }
+    cv.notify_all();
+    if (worker.joinable()) worker.join();
+    lock_guard<mutex> lk(mtx);
+    started = false;
+    stopReq = false;
+}
+} // namespace stripworker
+
 void stopPrewarmThread() {
     prewarmGen.fetch_add(1);
-    lock_guard<mutex> lk(prewarmThreadMtx);
-    if (prewarmThread.joinable()) prewarmThread.join();
+    stripworker::previewReqGen.fetch_add(1);
+    stripworker::clearPrewarm();
 }
 
 void releaseRawStripSources() {
@@ -519,6 +618,7 @@ namespace fxvsync { inline void shutdown(); }
 void shutdownSkinCaches() {
     fxvsync::shutdown();
     stopPrewarmThread();
+    stripworker::shutdown();
     customSkinMem.clear();
     scaledStrips.clear();
     previewShotCache.clear();
@@ -692,6 +792,15 @@ inline shared_ptr<RawStripSource> ensureRawStripSourceByRes(int resId, bool pane
 
 inline shared_ptr<RawStrip> resampleStripOffLock(const RawStripSource& rs, int targetFramePx) {
     int srcF = rs.framePx, nFrames = rs.frameCount;
+    if (targetFramePx == srcF) {
+        auto slot = make_shared<RawStrip>();
+        slot->framePx = targetFramePx;
+        slot->frameCount = nFrames;
+        slot->offX = rs.cropX; slot->offY = rs.cropY;
+        slot->cropW = rs.cropW; slot->cropH = rs.cropH;
+        slot->px = rs.px;
+        return slot;
+    }
     double sc = double(targetFramePx) / double(srcF);
     int dx0 = clamp(int(std::floor(rs.cropX * sc)), 0, targetFramePx - 1);
     int dy0 = clamp(int(std::floor(rs.cropY * sc)), 0, targetFramePx - 1);
@@ -807,24 +916,70 @@ shared_ptr<RawStrip> getScaledStrip(bool red, int targetFramePx) {
     return getScaledStripByRes(red ? assets::WardRedSpawn : assets::WardGreenSpawn, targetFramePx);
 }
 
+inline void stripworker::runJob(const Job& j) {
+    if (!j.isUrgent && prewarmGen.load() != j.gen) return;
+    if (j.isUrgent && previewReqGen.load() != j.gen) return;
+    int targetPx = clamp(j.targetPx, 64, 320);
+    if (!scaledStrips.findCached(j.resId, targetPx)) {
+        shared_ptr<RawStripSource> rs;
+        {
+            lock_guard<mutex> lk(scaledStrips.mtx);
+            if (auto it = scaledStrips.sources.find(j.resId); it != scaledStrips.sources.end() && it->second.src) {
+                it->second.useSeq = ++scaledStrips.seq;
+                rs = it->second.src;
+            }
+        }
+        if (!rs) {
+            rs = decodeRawStripSourceOffLock(j.resId, j.gridCols, j.totalFrames);
+            if (!rs || rs->px.empty()) return;
+            lock_guard<mutex> lk(scaledStrips.mtx);
+            if (!j.isUrgent && prewarmGen.load() != j.gen) return;
+            if (j.isUrgent && previewReqGen.load() != j.gen) return;
+            if (!scaledStrips.sources.count(j.resId)) {
+                while (scaledStrips.sources.size() >= ScaledStripCache::MAX_SOURCES_OPEN) {
+                    auto victim = min_element(scaledStrips.sources.begin(), scaledStrips.sources.end(),
+                                              [](const auto& a, const auto& b) { return a.second.useSeq < b.second.useSeq; });
+                    scaledStrips.sources.erase(victim);
+                }
+            }
+            scaledStrips.sources[j.resId] = {++scaledStrips.seq, rs};
+        }
+        if (!j.isUrgent && prewarmGen.load() != j.gen) return;
+        if (j.isUrgent && previewReqGen.load() != j.gen) return;
+        auto slot = resampleStripOffLock(*rs, targetPx);
+        uint64_t key = ScaledStripCache::makeKey(j.resId, targetPx);
+        {
+            lock_guard<mutex> lk(scaledStrips.mtx);
+            if (!j.isUrgent && prewarmGen.load() != j.gen) return;
+            if (j.isUrgent && previewReqGen.load() != j.gen) return;
+            if (!scaledStrips.scaled.count(key)) {
+                while (scaledStrips.scaled.size() >= ScaledStripCache::MAX_SCALED_OPEN) {
+                    auto victim = min_element(scaledStrips.scaled.begin(), scaledStrips.scaled.end(),
+                                              [](const auto& a, const auto& b) { return a.second.useSeq < b.second.useSeq; });
+                    scaledStrips.scaled.erase(victim);
+                }
+            }
+            scaledStrips.scaled[key] = {j.resId, targetPx, ++scaledStrips.seq, slot};
+        }
+    }
+    if (j.isUrgent && previewReqGen.load() == j.gen && hub)
+        PostMessageW(hub, WM_STRIP_READY, 0, LPARAM(j.gen));
+}
+
 int wardPixelSize(HWND refWin = nullptr);
 void prewarmBuiltInStrips(HWND refWin) {
     int wPx = wardPixelSize(refWin);
     float devScale = wPx / 320.f;
     uint64_t myGen = prewarmGen.fetch_add(1) + 1;
-    lock_guard<mutex> lk(prewarmThreadMtx);
-    if (prewarmThread.joinable()) prewarmThread.join();
-    // Read settings on the UI thread. Unused skins decode only on selection.
+    // Read settings on the UI thread; never join worker on UI thread!
     auto green = assets::skinAnimSpec(cfg.value("greenPreset","default"),false);
     auto red = assets::skinAnimSpec(cfg.value("redPreset","default"),true);
-    prewarmThread = thread([devScale, myGen, green, red] {
-        SetThreadPriority(GetCurrentThread(), THREAD_PRIORITY_BELOW_NORMAL);
-        for (const auto& sp : {green,red}) {
-            if (prewarmGen.load() != myGen) return;
-            int targetPx = int(sp.drawSz * devScale + .5f);
-            getScaledStripByRes(sp.stripResId, targetPx, true, sp.gridCols, sp.totalFrames);
-        }
-    });
+    vector<stripworker::Job> jobs;
+    for (const auto& sp : {green, red}) {
+        if (sp.stripResId)
+            jobs.push_back({sp.stripResId, int(sp.drawSz * devScale + .5f), sp.gridCols, sp.totalFrames, myGen, false});
+    }
+    stripworker::setPrewarm(move(jobs));
 }
 
 string addSkinFileToLibrary(const fs::path& src, bool red) {
@@ -1000,8 +1155,23 @@ struct LayeredSurface {
     ~LayeredSurface() { release(); }
 };
 
+inline UINT dpiForPoint(POINT p) {
+    using Fn = HRESULT(WINAPI*)(HMONITOR, int, UINT*, UINT*);
+    static Fn fn = reinterpret_cast<Fn>(GetProcAddress(LoadLibraryW(L"shcore.dll"), "GetDpiForMonitor"));
+    if (fn) {
+        if (HMONITOR mon = MonitorFromPoint(p, MONITOR_DEFAULTTONEAREST)) {
+            UINT dx = 0, dy = 0;
+            if (SUCCEEDED(fn(mon, 0, &dx, &dy)) && dx > 0) return dx;
+        }
+    }
+    UINT sys = GetDpiForSystem();
+    return sys ? sys : 96;
+}
+
 int wardPixelSize(HWND refWin) {
-    int dpi = refWin ? GetDpiForWindow(refWin) : GetDpiForSystem();
+    int dpi = refWin ? int(GetDpiForWindow(refWin)) : int(GetDpiForSystem());
+    if (!dpi) dpi = int(GetDpiForSystem());
+    if (!dpi) dpi = 96;
     int scalePct = clamp(cfg.value("wardScale", 100), 65, 150);
     // Calibrated default scale: 标准(100%) ≈ 89px @ 125% DPI, 小(75%) ≈ 67px (LOL 1080p), 大(130%) ≈ 116px
     return clamp(MulDiv(248 * scalePct / 100, dpi, 96), 150, 460);
@@ -1231,6 +1401,7 @@ void hideArt() {
 }
 
 void hidePreviewFX() {
+    stripworker::previewReqGen.fetch_add(1);
     for (auto& s : fxPool) if (s.active() && s.isPreview) s.hide();
 }
 
@@ -1790,6 +1961,25 @@ void spawnPoolFX(int kind, POINT p, bool withSound = true, HWND anchorWin = null
 }
 
 void spawnPreviewFX(int kind, POINT p) {
+    // Async decode cold 3D skin strips off the UI thread so the previous preview stays 60 FPS smooth
+    // until the new strip is ready, then swaps dead-on frame 0 with 0ms freeze!
+    if (!testing && (kind == 0 || kind == 1)) {
+        bool red = (kind == 1);
+        string chosen = cfg.value(red ? "redPreset" : "greenPreset", "default");
+        if (!chosen.starts_with("custom:")) {
+            auto sp = assets::skinAnimSpec(chosen, red);
+            if (sp.stripResId) {
+                int wPx = wardPixelSize(panel);
+                int targetPx = int(sp.drawSz * (wPx / 320.f) + .5f);
+                if (!scaledStrips.findCached(sp.stripResId, targetPx)) {
+                    uint64_t gId = stripworker::previewReqGen.fetch_add(1) + 1;
+                    stripworker::pendingPreview = {gId, kind, p, sp.stripResId, targetPx};
+                    stripworker::requestUrgent({sp.stripResId, targetPx, sp.gridCols, sp.totalFrames, gId, true});
+                    return;
+                }
+            }
+        }
+    }
     // Single-slot replacement so clicking skin cards never stacks multiple overlapping preview wards!
     hidePreviewFX();
     if (kind == 0 || kind == 1) {
@@ -1797,6 +1987,14 @@ void spawnPreviewFX(int kind, POINT p) {
         return;
     }
     spawnPoolFX(kind, p, true, nullptr, true);
+}
+
+void onStripReady(uint64_t reqGen) {
+    if (reqGen != stripworker::previewReqGen.load()) return;
+    const auto& pp = stripworker::pendingPreview;
+    if (pp.gen != reqGen || !panel || !IsWindowVisible(panel) || IsIconic(panel)) return;
+    if (!scaledStrips.findCached(pp.resId, pp.targetPx)) return;
+    spawnPreviewFX(pp.kind, pp.pt);
 }
 
 uint64_t nextCastId = 0;
@@ -2090,6 +2288,14 @@ LRESULT handleWardHitMsg(int idx, HWND h, UINT m, WPARAM a, LPARAM b) {
                     s.boundWin = under;
                     s.relX = int(s.center.x - wr.left);
                     s.relY = int(s.center.y - wr.top);
+                    if (!isDesktopWin(under)) {
+                        int ww = max(1, int(wr.right - wr.left)), wh = max(1, int(wr.bottom - wr.top));
+                        s.relX = clamp(s.relX, 12, max(12, ww - 12));
+                        s.relY = clamp(s.relY, 16, max(16, wh - 16));
+                        s.center = {wr.left + s.relX, wr.top + s.relY};
+                        s.pos = {s.center.x - s.w / 2, s.center.y - s.h * 66 / 100};
+                        SetWindowPos(s.hwnd, HWND_TOPMOST, s.pos.x, s.pos.y, 0, 0, SWP_NOSIZE | SWP_NOACTIVATE | SWP_SHOWWINDOW);
+                    }
                 } else {
                     s.boundWin = nullptr;
                 }
@@ -2099,6 +2305,12 @@ LRESULT handleWardHitMsg(int idx, HWND h, UINT m, WPARAM a, LPARAM b) {
             // Left-click without drag -> open compact floating action popover (隐藏 / 详情 / 排眼)
             onWardClicked(idx);
         }
+        return 0;
+    }
+    if (m == WM_MOUSEWHEEL || m == WM_MOUSEHWHEEL) {
+        POINT cp{(short)LOWORD(b), (short)HIWORD(b)};
+        HWND under = (s.boundWin && IsWindow(s.boundWin) && !isDesktopWin(s.boundWin)) ? s.boundWin : realWindowAtPoint(cp, false);
+        if (under && !isOverlayWin(under)) PostMessageW(under, m, a, b);
         return 0;
     }
     if (m == WM_CAPTURECHANGED && draggingWardSlot == idx) {

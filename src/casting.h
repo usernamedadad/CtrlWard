@@ -11,8 +11,7 @@ wstring stripKeyLabel() {
 
 void renderStrip(bool showNow = false) {
     if (!strip || !collecting) return;
-    UINT dpi = GetDpiForWindow(strip);
-    if (!dpi) dpi = GetDpiForSystem();
+    UINT dpi = dpiForPoint({(stripWork.left + stripWork.right) / 2, (stripWork.top + stripWork.bottom) / 2});
     stripScale = max(1.f, dpi / 96.f);
     wstring key = stripKeyLabel();
     auto L = ribbon::measure(staged, key, busy);

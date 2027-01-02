@@ -2,8 +2,8 @@
 setlocal
 cd /d "%~dp0"
 if not defined VSCMD_VER call "%ProgramFiles(x86)%\Microsoft Visual Studio\2022\BuildTools\VC\Auxiliary\Build\vcvars64.bat" >nul || exit /b 1
-if not exist bin\sdk\build\native\include\WebView2.h powershell -NoProfile -File scripts\dependencies.ps1
-if not exist bin\sdk\json.hpp powershell -NoProfile -File scripts\dependencies.ps1
+if not exist bin\sdk\build\native\include\WebView2.h powershell -NoProfile -ExecutionPolicy Bypass -File scripts\dependencies.ps1 || exit /b 1
+if not exist bin\sdk\json.hpp powershell -NoProfile -ExecutionPolicy Bypass -File scripts\dependencies.ps1 || exit /b 1
 cl /nologo /EHsc /O2 /utf-8 /std:c++20 /MT /DNOMINMAX /c src\media.cpp /Fobin\media.obj || exit /b 1
 set flags=/nologo /EHsc /O2 /utf-8 /std:c++20 /MT /DUNICODE /D_UNICODE /DNOMINMAX /W3 /permissive- /Isrc /Ibin\sdk /Ibin\sdk\build\native\include /bigobj
 set libs=windowsapp.lib user32.lib gdi32.lib comctl32.lib shell32.lib shlwapi.lib ole32.lib oleaut32.lib uuid.lib crypt32.lib dwmapi.lib psapi.lib gdiplus.lib winmm.lib advapi32.lib comdlg32.lib version.lib winhttp.lib bcrypt.lib bin\sdk\build\native\x64\WebView2LoaderStatic.lib

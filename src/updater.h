@@ -174,6 +174,8 @@ inline bool isMsiInstalled(const std::filesystem::path& exePath) {
     DWORD installed = 0, sz = sizeof(installed);
     if (RegGetValueW(HKEY_CURRENT_USER, L"Software\\CtrlWard", L"Installed", RRF_RT_REG_DWORD, nullptr, &installed, &sz) != ERROR_SUCCESS || installed != 1)
         return false;
+    if (lowerWide(exePath.filename().wstring()) != L"ctrlward.exe")
+        return false;
     auto dir = msiInstallDir();
     if (dir.empty()) return false;
     std::error_code ec;
@@ -381,7 +383,8 @@ inline bool extractZipNative(const std::filesystem::path& zipPath, const std::fi
     return code == 0 && std::filesystem::exists(destDir / L"CtrlWard.exe", ec);
 }
 
-inline bool launchDetachedExe(const std::filesystem::path& exePath, const std::wstring& args = L"") {
+inline bool launchDetachedExe(const std::filesystem::path& exePath, const std::wstring& args = L"", HANDLE* outProc = nullptr) {
+    if (outProc) *outProc = nullptr;
     std::wstring cmd = L"\"" + exePath.wstring() + L"\"";
     if (!args.empty()) cmd += L" " + args;
     STARTUPINFOW si{sizeof(si)};
@@ -390,7 +393,8 @@ inline bool launchDetachedExe(const std::filesystem::path& exePath, const std::w
     cmdBuf.push_back(L'\0');
     if (CreateProcessW(exePath.c_str(), cmdBuf.data(), nullptr, nullptr, FALSE, DETACHED_PROCESS | CREATE_NEW_PROCESS_GROUP, nullptr, exePath.parent_path().c_str(), &si, &pi)) {
         CloseHandle(pi.hThread);
-        CloseHandle(pi.hProcess);
+        if (outProc) *outProc = pi.hProcess;
+        else CloseHandle(pi.hProcess);
         return true;
     }
     return false;
@@ -430,7 +434,7 @@ inline bool installPortable(const std::filesystem::path& payload, const std::fil
     for (const auto& f : files) {
         for (int attempt = 0; attempt < 20; ++attempt) {
             fs::rename(f.staged, f.dest, ec);
-            if (!ec || ec.value() != ERROR_SHARING_VIOLATION) break;
+            if (!ec || (ec.value() != ERROR_SHARING_VIOLATION && ec.value() != ERROR_ACCESS_DENIED)) break;
             Sleep(250);
         }
         if (ec) break;
@@ -511,13 +515,15 @@ inline int runApplyUpdate(int argc, wchar_t** argv, const std::wstring& restartA
             const auto wait = WaitForSingleObject(h, 25000);
             CloseHandle(h);
             if (wait != WAIT_OBJECT_0) {
-                MessageBoxW(nullptr, L"原程序仍在运行，更新已停止。请退出 CtrlWard 后重试。", L"CtrlWard", MB_ICONWARNING);
+                gate.close();
+                MessageBoxW(nullptr, L"原程序仍在运行，更新已停止。请退出 CtrlWard 后重试。", L"CtrlWard", MB_ICONWARNING | MB_SETFOREGROUND);
                 return 1;
             }
         } else if (GetLastError() != ERROR_INVALID_PARAMETER) {
             // A missing PID means the parent already exited. An inaccessible
             // process is not proof of exit.
-            MessageBoxW(nullptr, L"无法确认旧版已退出，更新已停止。", L"CtrlWard", MB_ICONWARNING);
+            gate.close();
+            MessageBoxW(nullptr, L"无法确认旧版已退出，更新已停止。", L"CtrlWard", MB_ICONWARNING | MB_SETFOREGROUND);
             return 1;
         }
     }
@@ -546,7 +552,8 @@ inline int runApplyUpdate(int argc, wchar_t** argv, const std::wstring& restartA
             CloseHandle(pi.hProcess);
         }
         if (code == ERROR_SUCCESS_REBOOT_REQUIRED || code == ERROR_SUCCESS_REBOOT_INITIATED) {
-            MessageBoxW(nullptr, L"更新需要重启 Windows。请重启后再打开 CtrlWard。", L"CtrlWard", MB_ICONINFORMATION);
+            gate.close();
+            MessageBoxW(nullptr, L"更新需要重启 Windows。请重启后再打开 CtrlWard。", L"CtrlWard", MB_ICONINFORMATION | MB_SETFOREGROUND);
             return (int)code;
         }
         if (code != ERROR_SUCCESS) {
@@ -554,28 +561,31 @@ inline int runApplyUpdate(int argc, wchar_t** argv, const std::wstring& restartA
                 ? L"Windows 正在执行其他安装。请等待完成后再打开 CtrlWard 重试。"
                 : L"更新未完成。请检查安装日志后再重试。";
             msg += L"\n错误码 " + std::to_wstring(code) + L"\n" + log.wstring();
-            MessageBoxW(nullptr, msg.c_str(), L"CtrlWard", MB_ICONERROR);
+            gate.close();
+            MessageBoxW(nullptr, msg.c_str(), L"CtrlWard", MB_ICONERROR | MB_SETFOREGROUND);
             return (int)code;
         }
         if (!installedVersionMatches(targetExe, expected)) {
-            MessageBoxW(nullptr, L"安装已结束，但未检测到目标版本。请检查安装目录。", L"CtrlWard", MB_ICONWARNING);
+            gate.close();
+            MessageBoxW(nullptr, L"安装已结束，但未检测到目标版本。请检查安装目录。", L"CtrlWard", MB_ICONWARNING | MB_SETFOREGROUND);
             return ERROR_REVISION_MISMATCH;
         }
         gate.close();
         if (launchDetachedExe(targetExe, restartArgs)) return 0;
-        MessageBoxW(nullptr, L"安装已完成，请手动启动 CtrlWard。", L"CtrlWard", MB_ICONWARNING);
+        MessageBoxW(nullptr, L"安装已完成，请手动启动 CtrlWard。", L"CtrlWard", MB_ICONWARNING | MB_SETFOREGROUND);
         return 1;
     }
 
     if (mode == L"portable") {
         if (!installPortable(payloadPath, targetExe)) {
+            gate.close();
             MessageBoxW(nullptr, L"便携版更新失败。请检查目录写入权限和文件占用，或将新版解压至新文件夹。",
-                        L"CtrlWard", MB_ICONERROR);
+                        L"CtrlWard", MB_ICONERROR | MB_SETFOREGROUND);
             return 1;
         }
         gate.close();
         if (!launchDetachedExe(targetExe, restartArgs)) {
-            MessageBoxW(nullptr, L"更新已完成，请手动启动 CtrlWard。", L"CtrlWard", MB_ICONWARNING);
+            MessageBoxW(nullptr, L"更新已完成，请手动启动 CtrlWard。", L"CtrlWard", MB_ICONWARNING | MB_SETFOREGROUND);
             return 1;
         }
         return 0;
@@ -728,14 +738,14 @@ public:
             std::lock_guard<std::mutex> lk(s->mu);
             if (s->latest.version.empty()) { s->busy.store(false); return; }
             rel = s->latest;
-            useMsi = s->msiMode && !rel.msiUrl.empty();
-            if (!useMsi && rel.portableUrl.empty()) {
-                if (!rel.msiUrl.empty()) useMsi = true;
-                else {
-                    s->status = "error";
-                    s->errorMsg = "该版本未找到可自动更新的安装包，请手动前往 Releases 下载";
-                    missingAsset = true;
-                }
+            useMsi = s->msiMode;
+            if ((useMsi && rel.msiUrl.empty()) || (!useMsi && rel.portableUrl.empty())) {
+                s->status = "error";
+                s->errorMsg = useMsi
+                    ? "该版本缺少对应的 MSI 安装包，请前往 Releases 手动下载"
+                    : "该版本缺少对应的便携版压缩包，请前往 Releases 手动下载";
+                s->silentCheck = false;
+                missingAsset = true;
             }
             if (!missingAsset && rel.shaUrl.empty()) {
                 s->status = "error";
@@ -820,6 +830,7 @@ public:
                 return;
             }
 
+            if (s->cancelled.load()) { std::filesystem::remove_all(tmpRoot, ec); s->busy.store(false); return; }
             std::filesystem::path payloadPath = dlFile;
             if (!useMsi) {
                 auto extractDir = tmpRoot / L"extract";
@@ -831,6 +842,7 @@ public:
                 payloadPath = extractDir;
             }
 
+            if (s->cancelled.load()) { std::filesystem::remove_all(tmpRoot, ec); s->busy.store(false); return; }
             // Copy current exe as standalone helper so it has zero lock on target directory
             auto helperExe = tmpRoot / L"CtrlWard-updater.exe";
             std::filesystem::copy_file(currentExe, helperExe, std::filesystem::copy_options::overwrite_existing, ec);
@@ -845,9 +857,29 @@ public:
                 L" \"" + payloadPath.wstring() + L"\" \"" + currentExe.wstring() + L"\" " +
                 std::wstring(rel.version.begin(), rel.version.end());
 
-            if (!launchDetachedExe(helperExe, args)) {
+            if (s->cancelled.load()) { std::filesystem::remove_all(tmpRoot, ec); s->busy.store(false); return; }
+            HANDLE helperProc = nullptr;
+            if (!launchDetachedExe(helperExe, args, &helperProc)) {
                 std::filesystem::remove_all(tmpRoot, ec);
                 fail("无法启动更新程序，当前版本将继续运行。请重试或手动下载。");
+                return;
+            }
+
+            // Wait until the helper acquires Local\CtrlWard.ApplyUpdate (gapless handoff) or fails early.
+            bool helperReady = false;
+            bool helperDied = false;
+            for (int w = 0; w < 400; ++w) {
+                if (applyingUpdate()) { helperReady = true; break; }
+                if (helperProc && WaitForSingleObject(helperProc, 0) == WAIT_OBJECT_0) { helperDied = true; break; }
+                if (s->cancelled.load()) break;
+                Sleep(25);
+            }
+            if (helperProc) CloseHandle(helperProc);
+            if (!helperReady) {
+                if (helperDied) std::filesystem::remove_all(tmpRoot, ec);
+                fail(helperDied
+                    ? "更新程序启动后意外退出，当前版本将继续运行。请重试或手动下载。"
+                    : "等待更新程序初始化超时，当前版本将继续运行。请重试或手动下载。");
                 return;
             }
 

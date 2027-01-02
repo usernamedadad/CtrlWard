@@ -723,6 +723,7 @@ body.light .btn-sec{background:var(--surface);box-shadow:0 1px 2px rgba(15,23,42
   box-shadow:0 0 6px var(--ward);flex:none;
 }
 
+.skins-ctls{gap:12px}
 @media(max-width:920px){
   .sidebar{width:184px}
   .head-title,.headbar button{white-space:nowrap;flex:none}
@@ -736,6 +737,9 @@ body.light .btn-sec{background:var(--surface);box-shadow:0 1px 2px rgba(15,23,42
   .headbar{padding-left:14px;gap:6px}
   .head-r{gap:6px}
   .headbar .row-flex{gap:4px}
+  .headbar .skins-ctls{gap:6px}
+  .headbar .seg button{padding:0 7px}
+  .headbar .slider{width:72px}
   .win-btn{width:36px}
   .search .kbd{display:none}
   .skin-grid{grid-template-columns:repeat(3,minmax(0,1fr))}
@@ -1038,10 +1042,17 @@ function syncWinChrome(){
   }
 }
 
+function renderHeadActions(vis,canSelect){
+  return `${canSelect?`<button id="multiBtn" class="btn-quiet" onclick="toggleMulti()">${checked?'取消多选':'多选'}</button>`:''}
+    ${nav==='trash'&&vis.length>0?`<button id="emptyTrashBtn" class="btn-quiet danger" onclick="emptyVisibleTrash()">${search.trim()?'删除搜索结果':'清空回收站'}</button>`:''}
+    ${isListNav()&&nav!=='trash'&&vis.length>0&&!checked?`<button id="clearScopeBtn" class="btn-quiet danger" onclick="clearCurrentScope()">${search.trim()?'清理结果':'一键清理'}</button>`:''}`
+}
 function renderHeadbar(vis){
+  const hb=$('#headbar')
   if(nav==='settings'){
+    hb.dataset.nav='settings'
     const t=SET_TABS.find(x=>x.id===setTab)||SET_TABS[0]
-    $('#headbar').innerHTML=`
+    hb.innerHTML=`
       <div class="head-title">
         <span style="color:var(--muted);display:inline-flex">${t.ic}</span>
         <span>${t.label}</span>
@@ -1053,18 +1064,19 @@ function renderHeadbar(vis){
     return
   }
   if(nav==='skins'){
+    hb.dataset.nav='skins'
     const scale=config.wardScale||100
     const alpha=config.skinAlpha??96
-    $('#headbar').innerHTML=`
+    hb.innerHTML=`
       <div class="head-title"><span>守卫外观</span></div>
       <div class="head-r">
-        <div class="row-flex" style="gap:12px">
+        <div class="row-flex skins-ctls">
           <div class="seg" data-seg="wardScale">
             ${[[75,'小'],[100,'标准'],[130,'大']].map(([v,l])=>`<button class="${scale===v?'on':''}" onclick="setWardScale(${v})">${l}</button>`).join('')}
           </div>
           <label class="range-wrap">
             <span class="range-lbl">透明度</span>
-            <input id="alphaSlider" class="slider alpha-slider" type="range" min="25" max="100" step="5" value="${alpha}" oninput="onAlphaInput(+this.value)" onchange="setSkinAlpha(+this.value)">
+            <input id="alphaSlider" class="slider alpha-slider" type="range" min="25" max="100" step="1" value="${alpha}" oninput="onAlphaInput(+this.value)" onchange="setSkinAlpha(+this.value)">
             <span id="alphaVal" class="range-val alpha-val">${alpha}%</span>
           </label>
         </div>
@@ -1074,16 +1086,22 @@ function renderHeadbar(vis){
   }
   const showSearch=isListNav()||nav==='rift'
   const canSelect=isListNav()&&vis.length>0
-  $('#headbar').innerHTML=`
+  if(showSearch&&hb.dataset.nav===nav&&$('#search')&&$('#headActions')){
+    const cnt=$('#headbar .head-cnt');if(cnt)cnt.textContent=vis.length
+    $('#headActions').innerHTML=renderHeadActions(vis,canSelect)
+    const s=$('#search')
+    if(document.activeElement!==s&&s.value!==search)s.value=search
+    return
+  }
+  hb.dataset.nav=nav
+  hb.innerHTML=`
     <div class="head-title">
       <span>${NAV_TITLE[nav]||'全部'}</span>
       ${showSearch?`<span class="head-cnt">${vis.length}</span>`:''}
     </div>
     <div class="head-r">
       <div class="row-flex">
-        ${canSelect?`<button id="multiBtn" class="btn-quiet" onclick="toggleMulti()">${checked?'取消多选':'多选'}</button>`:''}
-        ${nav==='trash'&&vis.length>0?`<button id="emptyTrashBtn" class="btn-quiet danger" onclick="emptyVisibleTrash()">${search.trim()?'删除搜索结果':'清空回收站'}</button>`:''}
-        ${isListNav()&&nav!=='trash'&&vis.length>0&&!checked?`<button id="clearScopeBtn" class="btn-quiet danger" onclick="clearCurrentScope()">${search.trim()?'清理结果':'一键清理'}</button>`:''}
+        <span id="headActions" style="display:contents">${renderHeadActions(vis,canSelect)}</span>
         ${showSearch?`<label class="search">${SVG.search}<input id="search" type="search" placeholder="搜索…" value="${esc(search)}" oninput="onSearch(this.value)"><span class="kbd">Ctrl K</span></label>`:''}
       </div>
       ${renderWinCtls(showSearch||canSelect)}
@@ -1153,7 +1171,7 @@ function renderWardRow(w){
   const isTrue=w.kind===5
   const pct=lifePct(w),low=!isTrue&&!w.removed&&pct<=22
   const iconHtml=isTrue?SVG.k5:(SVG['k'+w.kind]||SVG.k6)
-  return `<div class="ward-row ${selectedId===w.i&&sheetOpen?'sel':''} ${low?'fading':''}" onclick="pickRow(${w.i},event)">
+  return `<div class="ward-row ${selectedId===w.i&&sheetOpen?'sel':''} ${low?'fading':''}" tabindex="0" onclick="pickRow(${w.i},event)" onkeydown="if(event.target===event.currentTarget&&(event.key==='Enter'||event.key===' ')){event.preventDefault();pickRow(${w.i})}">
     ${checked?`<input class="check-box" type="checkbox" tabindex="-1" ${checked.has(w.i)?'checked':''}>`:`<span class="row-ic ${isTrue?'true':'ward'}">${iconHtml}</span>`}
     <div class="row-main">
       <div class="row-top">
@@ -1282,7 +1300,7 @@ function renderSkinCards(red, builtins, curPreset){
   }).join('')
   const custHtml=customs.map(c=>{
     const cid='custom:'+c.id, on=curPreset===cid, src=customAssets[c.id]||''
-    return `<div class="skin-card ${on?eqCls:''}" role="button" tabindex="0" data-skin="${esc(cid)}" data-custom="${esc(c.id)}" onclick="pickPreset(${red},'${esc(cid)}')">
+    return `<div class="skin-card ${on?eqCls:''}" role="button" tabindex="0" data-skin="${esc(cid)}" data-custom="${esc(c.id)}" onclick="pickPreset(${red},'${esc(cid)}')" onkeydown="if(event.target===event.currentTarget&&(event.key==='Enter'||event.key===' ')){event.preventDefault();pickPreset(${red},'${esc(cid)}')}">
       ${on?`<span class="skin-check">${SVG.check}</span>`:''}
       <button class="skin-del" onclick="event.stopPropagation();removeSkin('${esc(c.id)}')" title="删除此皮肤">${SVG.cross}</button>
       <div class="skin-stage">${src?`<img src="${src}" alt="${esc(c.name)}">`:''}</div>
@@ -1368,7 +1386,7 @@ function renderSettings(){
         <div class="opt">
           <span class="opt-t">守卫透明度</span>
           <label class="range-wrap">
-            <input id="setAlphaSlider" class="slider alpha-slider" type="range" min="25" max="100" step="5" value="${alpha}" oninput="onAlphaInput(+this.value)" onchange="setSkinAlpha(+this.value)">
+            <input id="setAlphaSlider" class="slider alpha-slider" type="range" min="25" max="100" step="1" value="${alpha}" oninput="onAlphaInput(+this.value)" onchange="setSkinAlpha(+this.value)">
             <span class="range-val alpha-val">${alpha}%</span>
           </label>
         </div>
@@ -1419,15 +1437,15 @@ function renderSettings(){
       <div class="set-group">
         <div class="opt">
           <span class="opt-t">开机自启</span>
-          <button class="sw ${config.start?'on':''}" onclick="toggleOpt('start')"></button>
+          <button class="sw ${config.start?'on':''}" role="switch" aria-checked="${!!config.start}" aria-label="开机自启" onclick="toggleOpt('start')"></button>
         </div>
         <div class="opt">
           <span class="opt-t">全屏游戏自动暂停</span>
-          <button class="sw ${config.fullscreen!==false?'on':''}" onclick="toggleOpt('fullscreen')"></button>
+          <button class="sw ${config.fullscreen!==false?'on':''}" role="switch" aria-checked="${config.fullscreen!==false}" aria-label="全屏游戏自动暂停" onclick="toggleOpt('fullscreen')"></button>
         </div>
         <div class="opt">
           <span class="opt-t">启动时自动检查更新</span>
-          <button class="sw ${config.autoUpdateCheck!==false?'on':''}" id="autoUpdateSw" onclick="toggleOpt('autoUpdateCheck')"></button>
+          <button class="sw ${config.autoUpdateCheck!==false?'on':''}" id="autoUpdateSw" role="switch" aria-checked="${config.autoUpdateCheck!==false}" aria-label="启动时自动检查更新" onclick="toggleOpt('autoUpdateCheck')"></button>
         </div>
         <div class="opt" id="updateRow">
           ${renderUpdateSettingInner()}
@@ -1471,13 +1489,13 @@ function renderSettings(){
       <div class="opt">
         <span class="opt-t">假眼保留时长</span>
         <div class="num-pill">
-          <input type="number" min="1" max="8760" value="${config.hours||24}" onchange="setCfg('hours',Math.min(8760,Math.max(1,Math.round(+this.value))))">
+          <input type="number" min="1" max="8760" value="${config.hours||24}" onchange="setHours(this)">
           <span>小时</span>
         </div>
       </div>
       <div class="opt" style="${capOn?'border-bottom:0;padding-bottom:6px':''}">
         <span class="opt-t">现场截图</span>
-        <button class="sw ${capOn?'on':''}" onclick="toggleOpt('capture')"></button>
+        <button class="sw ${capOn?'on':''}" role="switch" aria-checked="${capOn}" aria-label="现场截图" onclick="toggleOpt('capture')"></button>
       </div>
       ${capOn?`<div class="shot-path-row">
         <span class="shot-path-txt clip" title="${esc(sDir)}">${esc(sDir)}</span>
@@ -1583,7 +1601,7 @@ function renderSheet(){
 
       ${!w.removed?`<div class="opt" style="min-height:38px;padding:6px 0">
         <span class="opt-t">桌面常驻</span>
-        <button id="d-stay" class="sw ${w.stay?'on':''}" onclick="toggleWardStay(${w.i})"></button>
+        <button id="d-stay" class="sw ${w.stay?'on':''}" role="switch" aria-checked="${!!w.stay}" aria-label="桌面常驻" onclick="toggleWardStay(${w.i})"></button>
       </div>`:''}
 
       ${hasShot?`<div id="d-shot" class="shot-box" title="点击放大查看">${shotContent()}</div>`:''}
@@ -1783,7 +1801,24 @@ function toggleDefaultStay(){
   setStayMode(next)
   toast(next===1?'已切换：新眼常驻窗口':'已切换：新眼短暂显示')
 }
-function onSearch(v){if(checked)checked.clear();search=v;render();const s=$('#search');if(s){s.focus();s.setSelectionRange(v.length,v.length)}}
+function setHours(el){
+  const raw=el.value.trim(),n=Number(raw)
+  if(!raw||!Number.isFinite(n)){el.value=config.hours||24;return}
+  const v=Math.min(8760,Math.max(1,Math.round(n)))
+  el.value=v;setCfg('hours',v)
+}
+function onSearch(v){
+  if(checked)checked.clear()
+  search=v
+  const s=$('#search')
+  if(s&&s.value!==v)s.value=v
+  const vis=visibleList()
+  const cnt=$('#headbar .head-cnt');if(cnt)cnt.textContent=vis.length
+  const acts=$('#headActions');if(acts)acts.innerHTML=renderHeadActions(vis,isListNav()&&vis.length>0)
+  if(isListNav())$('#canvas').innerHTML=renderBoard(vis)
+  else if(nav==='rift')$('#canvas').innerHTML=renderRift(vis)
+  renderMultiBar(vis)
+}
 function openSheet(i){selectedId=i;sheetOpen=true;render()}
 function closeSheet(){
   saveSheet()
@@ -2005,7 +2040,7 @@ bridge.addEventListener('message',({data:d})=>{
   }
   if(typeof d.selectWard==='number'&&d.selectWard>=0){
     const target=list.find(x=>x.i===d.selectWard)
-    if(target){checked=null;nav=target.removed?'trash':'all';selectedId=d.selectWard;sheetOpen=true;render()}
+    if(target){if(nav==='skins')send('hidePreview');checked=null;nav=target.removed?'trash':'all';selectedId=d.selectWard;sheetOpen=true;render()}
     return
   }
   if(d.notice){toast(d.notice);return}
@@ -2066,7 +2101,7 @@ document.addEventListener('keydown',e=>{
     if(!$('#shotZoom').hidden){closeShotZoom()}
     else if(checked){checked=null;render()}
     else if(sheetOpen){closeSheet()}
-    else if(search){search='';render()}
+    else if(search&&(isListNav()||nav==='rift')){search='';render()}
     else if(nav==='settings'){exitSettings()}
     else send('close')
   }

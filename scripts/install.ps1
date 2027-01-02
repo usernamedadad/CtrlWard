@@ -90,12 +90,29 @@ try {
   if ($actual -ne $expected) { throw "SHA-256 mismatch (expected $expected, got $actual)." }
   Write-Host 'SHA-256 verified.' -ForegroundColor Green
 
-  Get-Process -Name 'CtrlWard' -ErrorAction SilentlyContinue | Stop-Process -Force -ErrorAction SilentlyContinue
+  $applyGate = $null
+  if ([System.Threading.Mutex]::TryOpenExisting('Local\CtrlWard.ApplyUpdate', [ref]$applyGate)) {
+    $applyGate.Dispose()
+    throw 'CtrlWard is already applying an update. Please wait for it to finish and retry.'
+  }
+
+  $running = Get-Process -Name 'CtrlWard' -ErrorAction SilentlyContinue
+  if ($running) {
+    $running | Stop-Process -Force -ErrorAction SilentlyContinue
+    try { $running | Wait-Process -Timeout 10 -ErrorAction Stop } catch {}
+    if (Get-Process -Name 'CtrlWard' -ErrorAction SilentlyContinue) {
+      throw 'CtrlWard is still running (possibly elevated). Please close CtrlWard manually and run the installer again.'
+    }
+  }
   Start-Sleep -Milliseconds 300
 
   Write-Host 'Installing CtrlWard...' -ForegroundColor Cyan
   $proc = Start-Process -FilePath 'msiexec.exe' -ArgumentList @('/i', "`"$msiPath`"", '/qn', '/norestart') -Wait -PassThru
-  if ($proc.ExitCode -ne 0 -and $proc.ExitCode -ne 3010) {
+  if ($proc.ExitCode -eq 3010) {
+    Write-Host "CtrlWard $($rel.tag_name) update staged, but Windows requires a reboot before launching the new version." -ForegroundColor Yellow
+    return
+  }
+  if ($proc.ExitCode -ne 0) {
     throw "Installer exited with code $($proc.ExitCode)."
   }
 

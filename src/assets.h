@@ -363,10 +363,20 @@ inline void evict(int id) {
 // Thread-safe standalone GDI+ decode (does not touch shared UI bitmap cache — safe for background strip prewarming!)
 inline CachedBitmap decodeBitmapFresh(int id) {
     CachedBitmap out{};
-    auto bytes = loadBytes(id);
-    if (bytes.empty()) return out;
-    out.stream.Attach(SHCreateMemStream(bytes.data(), UINT(bytes.size())));
-    if (!out.stream) return {};
+    if (auto res = FindResourceW(nullptr, MAKEINTRESOURCEW(id), RT_RCDATA)) {
+        if (auto h = LoadResource(nullptr, res)) {
+            auto n = SizeofResource(nullptr, res);
+            if (auto p = static_cast<const BYTE*>(LockResource(h)); p && n > 0) {
+                out.stream.Attach(SHCreateMemStream(p, UINT(n)));
+            }
+        }
+    }
+    if (!out.stream) {
+        auto bytes = loadBytes(id);
+        if (bytes.empty()) return out;
+        out.stream.Attach(SHCreateMemStream(bytes.data(), UINT(bytes.size())));
+        if (!out.stream) return {};
+    }
     out.bmp.reset(Gdiplus::Bitmap::FromStream(out.stream.Get(), FALSE));
     if (!out.bmp || out.bmp->GetLastStatus() != Gdiplus::Ok || !out.bmp->GetWidth()) return {};
     return out;
