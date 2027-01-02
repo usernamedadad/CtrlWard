@@ -95,6 +95,10 @@ int main(){
     assert(assets::isValidBuiltInSkin("bush", false) && assets::isValidBuiltInSkin("bush", true));
     assert(assets::isValidBuiltInSkin("gamerporo", false) && assets::isValidBuiltInSkin("kitty", true));
     assert(assets::isValidBuiltInSkin("hextech", false) && assets::isValidBuiltInSkin("hextech", true));
+    assert(assets::isValidBuiltInSkin("pizza", false) && assets::isValidBuiltInSkin("pizza", true));
+    assert(assets::isValidBuiltInSkin("penguin", false) && assets::isValidBuiltInSkin("penguin", true));
+    assert(assets::isValidBuiltInSkin("hotdog", false) && assets::isValidBuiltInSkin("hotdog", true));
+    assert(assets::isValidBuiltInSkin("kkoma", false) && assets::isValidBuiltInSkin("kkoma", true));
     assert(assets::isValidBuiltInSkin("classic", false) && !assets::isValidBuiltInSkin("classic", true));
     assert(!assets::isValidBuiltInSkin("bloodmoon", false) && assets::isValidBuiltInSkin("bloodmoon", true));
     cfg["greenPreset"] = "lotus"; cfg["redPreset"] = "poro";
@@ -199,6 +203,27 @@ int main(){
     { ofstream f(shaTestFile, ios::binary); f << "abc"; }
     assert(updater::sha256FileHex(shaTestFile) == "ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad");
     assert(fs::remove(shaTestFile));
+    assert(!updater::launchDetachedExe(dir / L"missing.exe"));
+    const auto payload = dir / "payload", installed = dir / "app";
+    const auto exe = installed / "CtrlWard.exe";
+    fs::create_directory(payload);
+    fs::create_directory(installed);
+    ofstream(exe) << "original";
+    assert(!updater::installPortable(payload, exe));
+    ofstream(payload / "CtrlWard.exe") << "new";
+    ofstream(payload / "README.md") << "updated";
+    ofstream(installed / "README.md") << "old";
+    // Hold a destination open without delete sharing to force replacement failure.
+    auto locked = CreateFileW((installed / "README.md").c_str(), GENERIC_READ, FILE_SHARE_READ,
+                              nullptr, OPEN_EXISTING, FILE_ATTRIBUTE_NORMAL, nullptr);
+    assert(locked != INVALID_HANDLE_VALUE);
+    assert(!updater::installPortable(payload, exe));
+    CloseHandle(locked);
+    assert(fs::file_size(exe) == 8 && fs::file_size(installed / "README.md") == 3);
+    assert(updater::installPortable(payload, exe));
+    assert(fs::file_size(exe) == 3 && fs::file_size(installed / "README.md") == 7);
+    fs::remove_all(payload);
+    fs::remove_all(installed);
     updater::ReleaseInfo rel;
     J fakeRel = {
         {"tag_name", "v1.0.2"},

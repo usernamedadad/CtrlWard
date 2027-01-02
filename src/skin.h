@@ -345,6 +345,21 @@ void playSfx(int type, bool isPreview = false) {
 
 void castSound(bool red) { playSfx(red ? 1 : 0, false); }
 
+void playWardDeathSfx(const string& preset) {
+    if (!cfg.value("sound", true)) return;
+    string mode = cfg.value("soundMode", "native");
+    if (mode == "off") return;
+    if (mode != "synth") {
+        int resId = assets::wardDeathSfxResId(preset);
+        const auto& raw = assets::soundBytes(resId);
+        if (!raw.empty()) { sfxmix::playClip(resId, raw, 0); return; }
+        const auto& fb = assets::soundBytes(assets::SfxClear);
+        if (!fb.empty()) { sfxmix::playClip(assets::SfxClear, fb, 0); return; }
+    }
+    static const auto sClear = castfx::clearSound();
+    sfxmix::playClip(1004, sClear, 0);
+}
+
 // =========================================================================
 // 2. Persistent Custom Skin Library + Decoded RAM Cache (0 disk I/O per cast!)
 // =========================================================================
@@ -1046,6 +1061,8 @@ struct FxSlot {
     const CachedCustomSkin* custom = nullptr;
     Gdiplus::Bitmap* preset = nullptr;
     assets::SkinAnimSpec animSpec{};
+    assets::SkinDeathSpec deathSpec{};
+    bool deathRed = true;
     bool use3dStrip = false;
     UINT frame = 0;
 
@@ -1080,6 +1097,8 @@ struct FxSlot {
         custom = nullptr;
         preset = nullptr;
         animSpec = {};
+        deathSpec = {};
+        deathRed = true;
         use3dStrip = false;
         if (hwnd) ShowWindow(hwnd, SW_HIDE);
         if (hitHwnd) ShowWindow(hitHwnd, SW_HIDE);
@@ -1355,6 +1374,44 @@ void paintWardSlot(Gdiplus::Graphics& g, FxSlot& s, float t) {
     castfx::renderWardTop(g, t, red, s.savedPip, topY, rawBits, s.w, s.h, remainFrac);
 }
 
+void paintWardDeathSlot(Gdiplus::Graphics& g, FxSlot& s, float t) {
+    using namespace Gdiplus;
+    auto* rawBits = static_cast<uint32_t*>(s.surf.bits);
+    float devScale = s.w / 320.f;
+    const auto& sp = s.deathSpec;
+
+    // Softly fading ground contact shadow as the ward collapses/vanishes
+    float shFade = 1.f - castfx::smooth(0.f, min(0.55f, sp.dur * 0.65f), t);
+    if (shFade > 0.02f && rawBits) {
+        castfx::pix::fillHalo(rawBits, s.w, s.h, 160.f * devScale, 215.f * devScale,
+                              30.f * devScale, 16.f * devScale, 0x05090e, 0.34f * shFade);
+    }
+
+    // Official Riot 3D ward death animation strip (sub-frame interpolated at 60 FPS!)
+    if (sp.stripResId && t < sp.dur + 0.04f) {
+        int targetPx = int(sp.drawSz * devScale + .5f);
+        if (auto strip = getScaledStripByRes(sp.stripResId, targetPx, false, sp.gridCols, sp.totalFrames)) {
+            int fc = max(1, strip->frameCount);
+            float dur = max(0.10f, sp.dur);
+            float pos = castfx::sat(t / dur) * float(max(0, fc - 1));
+            int fiA = clamp(int(std::floor(pos)), 0, fc - 1);
+            int fiB = min(fc - 1, fiA + 1);
+            float lerpFrac = pos - float(fiA);
+            float x = 160.f - sp.drawSz / 2.f;
+            float y = 212.f - sp.drawSz * sp.groundFrac;
+            g.Flush(FlushIntentionSync);
+            int cw = strip->cropW, ch = strip->cropH;
+            castfx::pix::blitSpriteLerp(rawBits, s.w, s.h,
+                                        strip->px.data(), cw * fc, fiA * cw, fiB * cw, 0, cw, ch,
+                                        int(x * devScale + .5f) + strip->offX,
+                                        int(y * devScale + .5f) + strip->offY, lerpFrac, 1.f, 0.f);
+        }
+    }
+
+    // Authentic League ward-kill starburst needles + tiny crystal specks (yellow-lime for Stealth, violet-purple for Control!)
+    castfx::renderClearBurst(g, t, s.deathRed, rawBits, s.w, s.h);
+}
+
 // Instant zero-redraw window/content position sync when window moves or webpage scrolls!
 bool updateSlotAnchorPos(FxSlot& s) {
     if (!s.boundWin) return true;
@@ -1552,12 +1609,15 @@ void tickFX() {
                     castfx::renderScan(g, t, rawBits, s.w, s.h);
                 } else if (s.kind == 4) {
                     g.ScaleTransform(s.w / 320.f, s.h / 320.f);
-                    castfx::renderClear(g, t, rawBits, s.w, s.h);
+                    if (s.deathSpec.stripResId) paintWardDeathSlot(g, s, t);
+                    else castfx::renderClear(g, t, rawBits, s.w, s.h, s.deathRed);
                 }
             }
             double leftMs = (s.untilMs > 0.0) ? max(0.0, s.untilMs - nowHi) : double(s.until > now ? s.until - now : 0);
             float fade = s.persistent ? 1.f : min(1.f, float(leftMs / 420.0));
-            BYTE aByte = (s.kind <= 1) ? BYTE(clamp(cfg.value("skinAlpha", 96), 20, 100) * 2.55f * fade + .5f) : 255;
+            BYTE aByte = (s.kind <= 1) ? BYTE(clamp(cfg.value("skinAlpha", 96), 20, 100) * 2.55f * fade + .5f)
+                       : (s.kind == 4 && s.deathSpec.stripResId) ? BYTE(clamp(cfg.value("skinAlpha", 96), 20, 100) * 2.55f + .5f)
+                       : 255;
             s.surf.present(s.hwnd, s.pos, aByte);
             if (!IsWindowVisible(s.hwnd)) ShowWindow(s.hwnd, SW_SHOWNA);
             if (s.persistent && i != draggingWardSlot) syncSlotHitBox(s, true);
@@ -1680,7 +1740,7 @@ int spawnWardSlot(bool red, HWND targetWin, POINT p, bool withSound, bool persis
     return idx;
 }
 
-void spawnPoolFX(int kind, POINT p, bool withSound = true, HWND anchorWin = nullptr, bool pureVfx = false) {
+void spawnPoolFX(int kind, POINT p, bool withSound = true, HWND anchorWin = nullptr, bool pureVfx = false, bool clearRed = true) {
     if (kind == 0 || kind == 1) {
         bool stay = (cfg.value("mode", 0) == 1) && (pureVfx || (anchorWin && IsWindow(anchorWin)));
         // Show authentic LOL pips + Stealth countdown bar in Pure-VFX mode too!
@@ -1692,6 +1752,7 @@ void spawnPoolFX(int kind, POINT p, bool withSound = true, HWND anchorWin = null
     auto& s = fxPool[idx];
     s.hide();
     s.kind = kind;
+    s.deathRed = clearRed;
     s.center = p;
     s.started = GetTickCount64();
     s.startedMs = nowMsPrecise();
@@ -1846,24 +1907,76 @@ void finishCast(uint64_t id, bool saved, int index = -1, int itemIdx = -1, const
 }
 
 void showTeleportFX(POINT p) { spawnPoolFX(2, p, true); }
-void showClearFX(POINT p)    { spawnPoolFX(4, p, true); }
+void showClearFX(POINT p, bool red = true) { spawnPoolFX(4, p, true, nullptr, false, red); }
+
+// Seamlessly transition a living ward slot into its official 3D death animation + subtle purple clear burst + death SFX!
+bool killWardSlot(int idx, bool withSound = true) {
+    if (idx < 0 || idx >= FX_SLOTS) return false;
+    auto& s = fxPool[idx];
+    if (!s.active() || (s.kind != 0 && s.kind != 1)) return false;
+    bool red = (s.kind == 1);
+    string preset = cfg.value(red ? "redPreset" : "greenPreset", "default");
+    assets::SkinDeathSpec dsp{};
+    if (!s.custom && !preset.starts_with("custom:")) {
+        dsp = assets::skinDeathSpec(preset, red);
+    }
+    if (s.hitHwnd && GetCapture() == s.hitHwnd) ReleaseCapture();
+    s.hideHit();
+    s.kind = 4;
+    s.persistent = false;
+    s.silentAttach = false;
+    s.pureVfx = false;
+    s.isPreview = false;
+    s.isBrowserBound = false;
+    s.boundWin = nullptr;
+    s.savedWardIdx = -1;
+    s.savedItemIdx = -1;
+    s.hasContentAnchor = false;
+    s.contentVisible = false;
+    s.custom = nullptr;
+    s.preset = nullptr;
+    s.animSpec = {};
+    s.use3dStrip = false;
+    s.deathSpec = dsp;
+    s.deathRed = red;
+    if (s.w <= 0 || s.h <= 0) {
+        s.w = s.h = wardPixelSize(panel);
+        s.pos = {s.center.x - s.w / 2, s.center.y - s.h * 66 / 100};
+    }
+    // Pre-warm death strip BEFORE stamping t=0 so death animation starts dead-on frame 0 with zero lag!
+    if (dsp.stripResId) {
+        int targetPx = int(dsp.drawSz * (s.w / 320.f) + .5f);
+        getScaledStripByRes(dsp.stripResId, targetPx, false, dsp.gridCols, dsp.totalFrames);
+    }
+    double durMs = dsp.stripResId ? max(850.0, double(dsp.dur * 1000.f) + 40.0) : 850.0;
+    s.started = GetTickCount64();
+    s.startedMs = nowMsPrecise();
+    s.lastDraw = 0; s.lastDrawMs = 0.0;
+    s.until = s.started + ULONGLONG(durMs);
+    s.untilMs = s.startedMs + durMs;
+    if (withSound) {
+        if (dsp.stripResId) playWardDeathSfx(preset);
+        else playSfx(4);
+    }
+    tickFX();
+    return true;
+}
 
 void shatterAllScreenWards() {
     closeWardPop();
-    vector<POINT> pts;
-    for (auto& s : fxPool) {
-        if (s.active() && (s.kind == 0 || s.kind == 1)) {
-            if (IsWindowVisible(s.hwnd)) pts.push_back(s.center);
+    int killed = 0;
+    for (int i = 0; i < FX_SLOTS; i++) {
+        auto& s = fxPool[i];
+        if (!s.active() || (s.kind != 0 && s.kind != 1)) continue;
+        if (IsWindowVisible(s.hwnd)) {
+            if (killWardSlot(i, killed == 0)) killed++;
+        } else {
             s.hide();
         }
     }
-    if (pts.empty()) {
+    if (killed == 0) {
         POINT cur{}; GetCursorPos(&cur);
         showClearFX(cur);
-        return;
-    }
-    for (size_t i = 0; i < min<size_t>(pts.size(), 4); i++) {
-        spawnPoolFX(4, pts[i], i == 0);
     }
 }
 
@@ -1890,8 +2003,10 @@ LRESULT handleWardHitMsg(int idx, HWND h, UINT m, WPARAM a, LPARAM b) {
         closeWardPop();
         POINT c = s.center;
         int wardIdx = (!s.pureVfx && s.savedWardIdx >= 0) ? s.savedWardIdx : -1;
-        s.hide();
-        spawnPoolFX(4, c, true);
+        if (!killWardSlot(idx, true)) {
+            s.hide();
+            spawnPoolFX(4, c, true);
+        }
         if (wardIdx >= 0) onWardRightCleared(wardIdx);
         return 0;
     }

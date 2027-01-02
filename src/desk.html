@@ -787,22 +787,30 @@ let updateState={current:'1.0.2',status:'idle',version:'',tag:'',htmlUrl:'',note
 let nav='all',prevNav='all',setTab='general',search='',selectedId=-1,sheetOpen=false,checked=null,timer=null,first=true,keyPickIdx=-1,winState={maximized:false,active:true}
 
 const GREEN_SKINS=[
-  {id:'default',   name:'默认',       key:'ward_default_green'},
-  {id:'classic',   name:'经典绿眼',   key:'skin_classic'},
-  {id:'notward',   name:'这货不是眼', key:'skin_notward'},
-  {id:'bush',      name:'藏身草丛',   key:'skin_bush'},
-  {id:'gamerporo', name:'电竞魄罗',   key:'skin_gamerporo'},
-  {id:'kitty',     name:'猫猫',       key:'skin_kitty'},
-  {id:'hextech',   name:'海克斯',     key:'skin_hextech'}
+  {id:'default',   name:'默认',         key:'ward_default_green'},
+  {id:'classic',   name:'经典绿眼',     key:'skin_classic'},
+  {id:'notward',   name:'这货不是眼',   key:'skin_notward'},
+  {id:'bush',      name:'藏身草丛',     key:'skin_bush'},
+  {id:'gamerporo', name:'电竞魄罗',     key:'skin_gamerporo'},
+  {id:'kitty',     name:'猫猫',         key:'skin_kitty'},
+  {id:'hextech',   name:'海克斯',       key:'skin_hextech'},
+  {id:'pizza',     name:'披萨小鸡',     key:'skin_pizza'},
+  {id:'penguin',   name:'滑雪企鹅',     key:'skin_penguin'},
+  {id:'hotdog',    name:'冠军热狗',     key:'skin_hotdog'},
+  {id:'kkoma',     name:'SKT T1 kkOma', key:'skin_kkoma'}
 ]
 const RED_SKINS=[
-  {id:'default',   name:'默认',       key:'control_fixed'},
-  {id:'bloodmoon', name:'猩红之月',   key:'skin_bloodmoon'},
-  {id:'notward',   name:'这货不是眼', key:'skin_notward'},
-  {id:'bush',      name:'藏身草丛',   key:'skin_bush'},
-  {id:'gamerporo', name:'电竞魄罗',   key:'skin_gamerporo'},
-  {id:'kitty',     name:'猫猫',       key:'skin_kitty'},
-  {id:'hextech',   name:'海克斯',     key:'skin_hextech'}
+  {id:'default',   name:'默认',         key:'control_fixed'},
+  {id:'bloodmoon', name:'猩红之月',     key:'skin_bloodmoon'},
+  {id:'notward',   name:'这货不是眼',   key:'skin_notward'},
+  {id:'bush',      name:'藏身草丛',     key:'skin_bush'},
+  {id:'gamerporo', name:'电竞魄罗',     key:'skin_gamerporo'},
+  {id:'kitty',     name:'猫猫',         key:'skin_kitty'},
+  {id:'hextech',   name:'海克斯',       key:'skin_hextech'},
+  {id:'pizza',     name:'披萨小鸡',     key:'skin_pizza'},
+  {id:'penguin',   name:'滑雪企鹅',     key:'skin_penguin'},
+  {id:'hotdog',    name:'冠军热狗',     key:'skin_hotdog'},
+  {id:'kkoma',     name:'SKT T1 kkOma', key:'skin_kkoma'}
 ]
 const RIFT_SPOTS=[[47,53],[65,69],[34,31],[31,68],[69,33],[50,23],[23,50],[77,50],[50,77]]
 const KIND_LABEL=['网页','原文','视频','文件','目录','真眼','窗口']
@@ -1192,7 +1200,7 @@ function renderEmptyEmblem(){
 function renderBoard(vis){
   if(!vis.length){
     const title=search?'未找到匹配的眼位':nav==='trash'?'回收站为空':nav==='true'?'暂无真眼':nav==='ward'?'暂无假眼':'暂无眼位'
-    const sub=search?'换个关键词试试':nav==='trash'?'排掉的眼位会在此保留 7 天':nav==='true'?'永久保留工作现场，支持跨窗口一键还原':'悬停任意窗口按下快捷键，或拖入本地文件'
+    const sub=search?'换个关键词试试':nav==='trash'?'排掉的眼位会在此保留 7 天':nav==='true'?'永久保留工作现场，支持跨窗口一键还原':config.vfxOnly?'纯特效模式不保存眼位，关闭后即可记录':`把鼠标移到网页评论上，按 ${esc(hot(0))} 插眼`
     const showQuick=!search&&nav!=='trash'
     return `<div class="empty">
       <div class="empty-card">

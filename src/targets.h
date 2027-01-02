@@ -973,7 +973,9 @@ struct Document {
         // returned element/container's live rect no longer covers cursor `p`, reject so capture() retries!
         {
             RECT checkRect{};
-            Element hitScope = container ? container : node;
+            // A whole article can span several screens. A stale text node must
+            // match the cursor itself, not merely share an article with it.
+            Element hitScope = type == UIA_TextControlTypeId || !container ? node : container;
             if (hitScope && SUCCEEDED(hitScope->get_CurrentBoundingRectangle(&checkRect)) &&
                 checkRect.right > checkRect.left && checkRect.bottom > checkRect.top) {
                 RECT tol{checkRect.left - 24, checkRect.top - 24, checkRect.right + 24, checkRect.bottom + 24};
@@ -1030,6 +1032,13 @@ struct Document {
             wstring fbBody; Element fbEl;
             extractContainerMeta(container.Get(), url, q, perm, aid, author, ctx, q.empty() ? &fbBody : nullptr, &fbEl);
             if (q.empty() && fbBody.size() >= 1 && fbBody.size() <= 800) {
+                // Do not pick the longest paragraph in a long article when
+                // Chromium has not resolved the text under the cursor yet.
+                RECT card{}, body{};
+                if (SUCCEEDED(container->get_CurrentBoundingRectangle(&card)) &&
+                    card.bottom - card.top > box.bottom - box.top &&
+                    (!fbEl || FAILED(fbEl->get_CurrentBoundingRectangle(&body)) || !PtInRect(&body, p)))
+                    return {};
                 q = fbBody;
                 anchorNode = fbEl;
             }

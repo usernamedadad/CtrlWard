@@ -310,7 +310,7 @@ static void checkState() {
 
         // 7. Verify ALL built-in animated 3D ward skins decode cleanly, composite-key multi-DPI never thrashes, & background cache stays LRU-bounded!
         {
-            const char* allSkins[] = {"default", "classic", "notward", "bush", "gamerporo", "kitty", "hextech", "bloodmoon"};
+            const char* allSkins[] = {"default", "classic", "notward", "bush", "gamerporo", "kitty", "hextech", "pizza", "penguin", "hotdog", "kkoma", "bloodmoon"};
             for (const char* sn : allSkins) {
                 bool red = (string(sn) == "bloodmoon");
                 auto sp = assets::skinAnimSpec(sn, red);
@@ -367,13 +367,21 @@ static void checkState() {
             assert(assets::wardSfxResId("kitty", false)     == assets::SfxSkinKitty);
             assert(assets::wardSfxResId("bush", false)      == assets::SfxSkinBush);
             assert(assets::wardSfxResId("gamerporo", true)  == assets::SfxSkinGamerPoro);
+            assert(assets::wardSfxResId("pizza", false)     == assets::SfxSkinPizza);
+            assert(assets::wardSfxResId("penguin", true)    == assets::SfxSkinPenguin);
+            assert(assets::wardSfxResId("hotdog", false)    == assets::SfxSkinHotdog);
+            assert(assets::wardSfxResId("kkoma", true)      == assets::SfxSkinKkoma);
             assert(assets::wardSfxResId("default", false)   == assets::SfxWardGreen);
             assert(assets::wardSfxResId("default", true)    == assets::SfxWardRed);
             assert(assets::wardSfxResId("classic", false)   == assets::SfxWardGreen);
             assert(assets::wardSfxResId("custom:u1", false) == assets::SfxWardGreen);
             assert(assets::wardSfxResId("custom:u1", true)  == assets::SfxWardRed);
             for (int sid : {assets::SfxSkinHextech, assets::SfxSkinNotWard, assets::SfxSkinBloodMoon,
-                            assets::SfxSkinKitty, assets::SfxSkinBush, assets::SfxSkinGamerPoro}) {
+                            assets::SfxSkinKitty, assets::SfxSkinBush, assets::SfxSkinGamerPoro,
+                            assets::SfxSkinPizza, assets::SfxSkinPenguin, assets::SfxSkinHotdog, assets::SfxSkinKkoma,
+                            assets::SfxDeathHextech, assets::SfxDeathNotWard, assets::SfxDeathBloodMoon,
+                            assets::SfxDeathKitty, assets::SfxDeathBush, assets::SfxDeathGamerPoro,
+                            assets::SfxDeathPizza, assets::SfxDeathPenguin, assets::SfxDeathHotdog, assets::SfxDeathKkoma}) {
                 const auto& wav = assets::soundBytes(sid);
                 assert(wav.size() > 44 && memcmp(wav.data(), "RIFF", 4) == 0 && memcmp(wav.data() + 8, "WAVE", 4) == 0);
                 uint16_t ch = 0, bits = 0; uint32_t sr = 0;
@@ -387,6 +395,22 @@ static void checkState() {
                 }
                 assert(maxAbs > 1000 && maxAbs <= 7000); // audible, yet strictly polite headroom (< -13.4 dB)!
             }
+
+            // Verify ALL 13 built-in official 3D ward death animation strips decode cleanly + death SFX mapping!
+            for (const char* sn : allSkins) {
+                bool red = (string(sn) == "bloodmoon");
+                auto dsp = assets::skinDeathSpec(sn, red);
+                assert(dsp.stripResId != 0 && dsp.totalFrames > 0 && dsp.dur > 0.f);
+                auto dstp = getScaledStripByRes(dsp.stripResId, 128, false, dsp.gridCols, dsp.totalFrames);
+                assert(dstp != nullptr && dstp->frameCount == dsp.totalFrames && !dstp->px.empty());
+            }
+            auto dspRed = assets::skinDeathSpec("default", true);
+            assert(dspRed.stripResId == assets::DeathRed && getScaledStripByRes(dspRed.stripResId, 128, false, dspRed.gridCols, dspRed.totalFrames) != nullptr);
+            assert(assets::wardDeathSfxResId("pizza") == assets::SfxDeathPizza);
+            assert(assets::wardDeathSfxResId("kkoma") == assets::SfxDeathKkoma);
+            assert(assets::wardDeathSfxResId("default") == assets::SfxClear);
+            assert(assets::wardDeathSfxResId("custom:u1") == assets::SfxClear);
+            releaseRawStripSources();
         }
 
         // 8. Verify VSync idle sleep during fullscreen pause, zero-deadlock shutdown cycles, FxSlot::hide() reset,
@@ -624,6 +648,15 @@ static void CALLBACK castCommand(HWND,UINT,UINT_PTR,DWORD) {
         }).join();
         content_tracker::boost(1200);
         ofstream("ack.txt")<<cur;
+        return;
+    }
+    if(cmd=="go-quote"){
+        if(book.empty() || book[0].kind!=Quote || book[0].quote.empty()){
+            ofstream("ack.txt")<<"no quote";
+            return;
+        }
+        go(0);
+        ofstream("ack.txt")<<"queued";
         return;
     }
     if(cmd=="go-original"){

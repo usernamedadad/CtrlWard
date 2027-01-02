@@ -738,6 +738,10 @@ void restoreLayout(const Ward& w) {
         else if (!IsZoomed(h)) SetWindowPos(h, nullptr, r.left, r.top, r.right - r.left, r.bottom - r.top, SWP_NOACTIVATE | SWP_NOZORDER);
     }
 }
+static bool suggestSnapshot(const wstring& error) {
+    return error == L"未找到原评论" || error == L"没找到原文" || error == L"没找到原评论" ||
+           error == L"有重复原文，无法确认落点" || error == L"已找到原文，未能滚动到可见位置";
+}
 void go(int i) {
     if(i<0 || i>=int(book.size()) || book[i].removed)return;
     dismissCue();
@@ -766,7 +770,7 @@ void go(int i) {
             if(tpwork::cancelled())return;
             auto error = teleport(w, out.mark, &prep,&out.landedTabs[0]);
             if(tpwork::cancelled())return;
-            if(error==L"未找到原评论" && !w.shot.empty() && !loadShotData(w.shot).empty())error+=L"，可在工作台查看截图";
+            if(suggestSnapshot(error) && !w.shot.empty() && !loadShotData(w.shot).empty())error+=L"，可在工作台查看截图";
             out.msg = error.empty() ? L"已传送到位  ·  " + label(w).substr(0, 24) : error;
             if (!error.empty()) { out.mark = {}; out.accent = 0xfb7185; }
             return;
@@ -789,7 +793,7 @@ void go(int i) {
                 if (w.items.size() == 1) out.mark = mark;
             } else if (failure.empty()) {
                 failure=err;
-                if(err==L"未找到原评论" && ((!item.shot.empty() && !loadShotData(item.shot).empty()) ||
+                if(suggestSnapshot(err) && ((!item.shot.empty() && !loadShotData(item.shot).empty()) ||
                    (!w.shot.empty() && !loadShotData(w.shot).empty())))failure+=L"，可在工作台查看截图";
             }
         }
@@ -816,12 +820,25 @@ void onBookIndexErased(int removedIdx) {
 }
 void retire(int i) {
     auto& w = book.at(i);
+    bool isTrue = (w.kind == Group);
     w.removed = time(nullptr);
-    hideSlotsForWard(i);
+    int killed = 0;
+    for (int k = 0; k < FX_SLOTS; k++) {
+        auto& s = fxPool[k];
+        if (!s.active() || s.pureVfx || s.savedWardIdx < 0) continue;
+        if (s.savedWardIdx == i) {
+            if (IsWindowVisible(s.hwnd) && killWardSlot(k, killed == 0)) killed++;
+            else s.hide();
+        } else if (s.savedWardIdx > i) {
+            s.savedWardIdx--;
+        }
+    }
     if (commit()) {
         invalidateAllWindowStates();
-        POINT cur{}; GetCursorPos(&cur);
-        showClearFX(cur);
+        if (killed == 0) {
+            POINT cur{}; GetCursorPos(&cur);
+            showClearFX(cur, isTrue);
+        }
         notifyUser(L"已排眼  ·  7 天内可在回收站恢复", true, 0xfb7185);
     }
 }
@@ -1044,12 +1061,16 @@ LRESULT handleWardPopMsg(HWND h, UINT m, WPARAM a, LPARAM b) {
             // 详情：打开工作台并定位该眼位
             openWardDetail(wIdx);
         } else if (k == 2) {
-            // 排眼：碎裂特效并移入回收站
+            // 排眼：原位播放守卫原版死亡动画 + 淡紫排眼特效并移入回收站
             if (slotIdx >= 0 && slotIdx < FX_SLOTS && fxPool[slotIdx].active()) {
                 c = fxPool[slotIdx].center;
-                fxPool[slotIdx].hide();
+                if (!killWardSlot(slotIdx, true)) {
+                    fxPool[slotIdx].hide();
+                    spawnPoolFX(4, c, true);
+                }
+            } else {
+                spawnPoolFX(4, c, true);
             }
-            spawnPoolFX(4, c, true);
             if (wIdx >= 0) onWardRightCleared(wIdx);
         }
         return 0;

@@ -381,7 +381,7 @@ inline bool extractZipNative(const std::filesystem::path& zipPath, const std::fi
     return code == 0 && std::filesystem::exists(destDir / L"CtrlWard.exe", ec);
 }
 
-inline void launchDetachedExe(const std::filesystem::path& exePath, const std::wstring& args = L"") {
+inline bool launchDetachedExe(const std::filesystem::path& exePath, const std::wstring& args = L"") {
     std::wstring cmd = L"\"" + exePath.wstring() + L"\"";
     if (!args.empty()) cmd += L" " + args;
     STARTUPINFOW si{sizeof(si)};
@@ -391,7 +391,63 @@ inline void launchDetachedExe(const std::filesystem::path& exePath, const std::w
     if (CreateProcessW(exePath.c_str(), cmdBuf.data(), nullptr, nullptr, FALSE, DETACHED_PROCESS | CREATE_NEW_PROCESS_GROUP, nullptr, exePath.parent_path().c_str(), &si, &pi)) {
         CloseHandle(pi.hThread);
         CloseHandle(pi.hProcess);
+        return true;
     }
+    return false;
+}
+
+// package.ps1 produces a flat portable archive. Stage beside the application so
+// replacement and restoration are same-volume operations, even on a USB drive.
+inline bool installPortable(const std::filesystem::path& payload, const std::filesystem::path& target) {
+    namespace fs = std::filesystem;
+    std::error_code ec;
+    const auto dir = target.parent_path();
+    if (dir.empty() || !fs::is_regular_file(payload / L"CtrlWard.exe", ec) ||
+        fs::file_size(payload / L"CtrlWard.exe", ec) == 0 || ec) return false;
+    const auto stage = dir / (L".CtrlWard-update-" + std::to_wstring(GetCurrentProcessId()) +
+                              L"-" + std::to_wstring(GetTickCount64()));
+    if (!fs::create_directory(stage, ec)) return false;
+    struct File { fs::path staged, dest, backup; bool existed; };
+    std::vector<File> files;
+    auto prepare = [&]() {
+        fs::directory_iterator it(payload, ec), end;
+        for (; !ec && it != end; it.increment(ec)) {
+            if (!fs::is_regular_file(it->symlink_status(ec)) || ec) return false;
+            const auto name = it->path().filename();
+            auto dest = name == L"CtrlWard.exe" ? target : dir / name;
+            bool existed = fs::exists(dest, ec);
+            if (ec || (existed && !fs::is_regular_file(fs::symlink_status(dest, ec)))) return false;
+            auto base = stage / std::to_wstring(files.size());
+            File f{base, dest, base.wstring() + L".old", existed};
+            if (!fs::copy_file(it->path(), f.staged, ec)) return false;
+            if (existed && !fs::copy_file(dest, f.backup, ec)) return false;
+            files.push_back(f);
+        }
+        return !ec && !files.empty();
+    };
+    if (!prepare()) { fs::remove_all(stage, ec); return false; }
+    size_t done = 0;
+    for (const auto& f : files) {
+        for (int attempt = 0; attempt < 20; ++attempt) {
+            fs::rename(f.staged, f.dest, ec);
+            if (!ec || ec.value() != ERROR_SHARING_VIOLATION) break;
+            Sleep(250);
+        }
+        if (ec) break;
+        ++done;
+    }
+    const bool success = done == files.size();
+    bool restored = true;
+    if (!success) {
+        while (done) {
+            const auto& f = files[--done];
+            if (f.existed) fs::rename(f.backup, f.dest, ec);
+            else fs::remove(f.dest, ec);
+            if (ec) restored = false;
+        }
+    }
+    if (restored) fs::remove_all(stage, ec); // Keep backups if rollback failed.
+    return success;
 }
 
 inline int runApplyUpdate(int argc, wchar_t** argv) {
@@ -404,8 +460,12 @@ inline int runApplyUpdate(int argc, wchar_t** argv) {
 
     if (parentPid) {
         if (HANDLE h = OpenProcess(SYNCHRONIZE, FALSE, parentPid)) {
-            WaitForSingleObject(h, 25000);
+            const auto wait = WaitForSingleObject(h, 25000);
             CloseHandle(h);
+            if (wait != WAIT_OBJECT_0) {
+                MessageBoxW(nullptr, L"原程序仍在运行，更新已停止。请退出 CtrlWard 后重试。", L"CtrlWard", MB_ICONWARNING);
+                return 1;
+            }
         }
     }
     Sleep(350);
@@ -431,8 +491,9 @@ inline int runApplyUpdate(int argc, wchar_t** argv) {
         if (code == 0 || code == 3010) {
             auto installedExe = msiInstallDir() / L"CtrlWard.exe";
             auto launchPath = std::filesystem::exists(installedExe, ec) ? installedExe : targetExe;
-            launchDetachedExe(launchPath);
-            return 0;
+            if (launchDetachedExe(launchPath)) return 0;
+            MessageBoxW(nullptr, L"安装已完成，请手动启动 CtrlWard。", L"CtrlWard", MB_ICONWARNING);
+            return 1;
         }
         // Fallback: open MSI UI interactively if silent upgrade failed
         if (std::filesystem::exists(payloadPath, ec)) {
@@ -445,26 +506,15 @@ inline int runApplyUpdate(int argc, wchar_t** argv) {
     }
 
     if (mode == L"portable") {
-        auto targetDir = targetExe.parent_path();
-        if (std::filesystem::is_directory(payloadPath, ec) && !targetDir.empty()) {
-            for (auto& entry : std::filesystem::recursive_directory_iterator(payloadPath, ec)) {
-                auto rel = std::filesystem::relative(entry.path(), payloadPath, ec);
-                if (ec || rel.empty()) continue;
-                auto dst = targetDir / rel;
-                if (entry.is_directory(ec)) {
-                    std::filesystem::create_directories(dst, ec);
-                    continue;
-                }
-                std::filesystem::create_directories(dst.parent_path(), ec);
-                for (int attempt = 0; attempt < 20; ++attempt) {
-                    ec.clear();
-                    std::filesystem::copy_file(entry.path(), dst, std::filesystem::copy_options::overwrite_existing, ec);
-                    if (!ec) break;
-                    Sleep(250);
-                }
-            }
+        if (!installPortable(payloadPath, targetExe)) {
+            MessageBoxW(nullptr, L"便携版更新失败。请检查目录写入权限和文件占用，或将新版解压至新文件夹。",
+                        L"CtrlWard", MB_ICONERROR);
+            return 1;
         }
-        if (std::filesystem::exists(targetExe, ec)) launchDetachedExe(targetExe);
+        if (!launchDetachedExe(targetExe)) {
+            MessageBoxW(nullptr, L"更新已完成，请手动启动 CtrlWard。", L"CtrlWard", MB_ICONWARNING);
+            return 1;
+        }
         return 0;
     }
     return 1;
@@ -730,7 +780,11 @@ public:
                 L" " + (useMsi ? L"msi" : L"portable") +
                 L" \"" + payloadPath.wstring() + L"\" \"" + currentExe.wstring() + L"\"";
 
-            launchDetachedExe(helperExe, args);
+            if (!launchDetachedExe(helperExe, args)) {
+                std::filesystem::remove_all(tmpRoot, ec);
+                fail("无法启动更新程序，当前版本将继续运行。请重试或手动下载。");
+                return;
+            }
 
             {
                 std::lock_guard<std::mutex> lk(s->mu);

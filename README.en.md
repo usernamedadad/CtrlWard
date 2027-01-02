@@ -1,8 +1,8 @@
 <div align="center">
   <img src="assets/app_logo.png" width="76" alt="CtrlWard" />
   <h1>CtrlWard</h1>
-  <p><strong>A lightweight Windows desktop app for warding &amp; teleporting</strong></p>
-  <p>Bring <em>League of Legends</em> wards and Teleport to your desktop — drop quick markers on comments, video timestamps, local files, and active windows, then jump right back whenever you need them.</p>
+  <p><strong>League of Legends wards and Teleport on your Windows desktop.</strong></p>
+  <p>Point at a comment and press <kbd>Alt</kbd> + <kbd>W</kbd>. After scrolling away, click the ward on the minimap to return.</p>
 
   <p><img src="https://img.shields.io/badge/Platform-Windows%2010%20%2F%2011%20x64-0f172a?style=flat-square&logo=windows11&logoColor=white" alt="" /> <img src="https://img.shields.io/badge/License-MIT-059669?style=flat-square&logoColor=white" alt="" /> <img src="https://img.shields.io/badge/Privacy-100%25%20Local-334155?style=flat-square" alt="" /> <img src="https://img.shields.io/badge/Browser%20Extension-Not%20Required-475569?style=flat-square" alt="" /></p>
 
@@ -13,21 +13,26 @@
 </div>
 
 <div align="center">
-  <img src=".github/assets/demo.gif" width="800" alt="CtrlWard Demo — Drop a Stealth Ward on a comment, switch tabs, and Teleport back via the minimap" />
-  <br />
-  <img src=".github/assets/workbench.png" width="396" alt="CtrlWard Desktop Workbench" />
-  <img src=".github/assets/skins.png" width="396" alt="CtrlWard Animated Ward Skins" />
+  <img src=".github/assets/demo-en.gif" width="768" alt="Mark a comment, scroll past it and click the minimap to return to the highlighted comment" />
 </div>
 
 ## Features
 
-Unlike browser bookmarks that pile up endlessly, CtrlWard is built for temporary return points and fast context switching across your desktop:
+- **Stealth Ward** · Press `Alt + W` to mark a comment, video timestamp, file or window. Wards move to Trash after 24 hours by default.
+- **Control Ward** · Tap `Alt + G` to keep a single target indefinitely. Hold it to save multiple targets as a group.
+- **Teleport** · Click a ward on the minimap or double-click a record in the workbench. Turn off the animation for an instant jump.
+- **Pure VFX** · Play animations and sounds without saving records. Pick separate skins for each ward type or import a PNG or GIF.
 
-- **Stealth Wards (Temporary Anchors)**: Hover over any comment, video, webpage, file, or window and press `Alt + W` — no text selection or window switching required. Expires automatically after 24 hours (configurable) into Trash.
-- **Control Wards (Permanent & Multi-Target Scenes)**: Tap `Alt + G` to permanently save a single target, or hold `Alt + G` to chain multiple tabs, files, and windows into one Control Ward group and restore them together.
-- **Desktop Minimap & One-Click TP**: A resizable floating minimap in the corner of your screen (supports Rift, Radar Glass, Orb, or Hidden) displays your recent wards. Click a marker or double-click in the workbench to Teleport back — with either classic TP beam effects or instant jump.
-- **Ward Skins & Pure-VFX Mode**: Includes multiple animated ward skins with spawn/idle animations and skin-specific placement audio (soft synth and mute options also available), plus custom PNG / GIF skin import. Toggle **Pure-VFX Mode** in the sidebar to drop wards purely for fun without saving entries.
-- **Low-Friction Background Operation**: Closing the workbench minimizes quietly to the system tray; automatically pauses hotkeys and overlays when a fullscreen game is active.
+<details>
+<summary>Preview ward animations and the workbench</summary>
+
+<p align="center">
+  <img src=".github/assets/skins.gif" width="576" alt="Switch skins and place wards in Pure VFX mode" /><br />
+  <img src=".github/assets/workbench.png" width="396" alt="Workbench" />
+  <img src=".github/assets/skins.png" width="396" alt="Ward skins" />
+</p>
+
+</details>
 
 ## Getting Started
 
@@ -40,8 +45,11 @@ Requires **Windows 10 / 11 (64-bit)** with the built-in Microsoft Edge WebView2 
 
 Snapshot capture is on by default. When you place a ward, CtrlWard saves a small area around your cursor as an unencrypted PNG on your PC. Turn it off in **Settings → General**.
 
-- **Install with an AI Agent**: paste into your agent:
-  > Install CtrlWard from https://github.com/usernamedadad/CtrlWard by downloading the latest `CtrlWard-x64.msi` from GitHub Releases, verifying its SHA-256 against `SHA256.txt`, installing it silently, and launching it.
+**Copy this prompt into your AI agent**
+
+```text
+Install CtrlWard from https://github.com/usernamedadad/CtrlWard by downloading the latest CtrlWard-x64.msi from GitHub Releases, verifying its SHA-256 against SHA256.txt, installing it silently, and launching it.
+```
 
 <details>
 <summary>One-line PowerShell install</summary>
@@ -55,6 +63,8 @@ irm https://raw.githubusercontent.com/usernamedadad/CtrlWard/main/scripts/instal
 </details>
 
 > Supports **one-click in-app updates** for both Installer and Portable builds while keeping all your wards. Automatic checks can be toggled anytime in **Settings → System**.
+
+Closing the workbench leaves CtrlWard in the system tray. Hotkeys and overlays pause during fullscreen games by default.
 
 ### Default Hotkeys
 
@@ -73,8 +83,8 @@ irm https://raw.githubusercontent.com/usernamedadad/CtrlWard/main/scripts/instal
 
 | Scenario | What Works | Current Limits |
 | --- | --- | --- |
-| **Webpages & Comments (Edge / Chrome)** | Saves comments, passages, or images/GIFs; switches back or reopens the page and scrolls to the spot | Pages with heavy dynamic loading may open at the top, with your saved snapshot for reference |
-| **Video Timestamps** | Resumes right where you left off, whether the tab is still open or reopened later | Start playback before warding; players without autoplay or seek controls fall back to the page with a timestamp note |
+| **Webpages & Comments (Edge / Chrome)** | Saves comments, passages, or images/GIFs; switches back or reopens the page and scrolls to the spot | If the text has not loaded or identical matches cannot be distinguished, only the page may open. Check the saved snapshot if available |
+| **Video Timestamps** | Tries to resume playback in the original or reopened tab | Start playback before warding; players without autoplay or seek controls fall back to the page with a timestamp note |
 | **Desktop Apps & Local Files** | Brings back the original app window; highlights the exact file in File Explorer | Doesn't read internal feeds inside closed-source desktop clients (use the web version for comments) |
 | **Control Ward Groups** | Restores multiple tabs, files, and windows together with their regular window bounds | Doesn't preserve unsaved drafts, login sessions, or cross-virtual-desktop states |
 

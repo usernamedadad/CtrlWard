@@ -587,70 +587,107 @@ inline void renderWardTop(Graphics& g, float t, bool red, bool saved, float mode
     g.Restore(orig);
 }
 
-// Authentic Vision Cleared / Control Ward Shatter VFX (matches magenta starburst + flying shards in ev3_control #105-#114!)
-// Local space: 320 x 320, center (160, 175).
-inline void renderClear(Graphics& g, float t, uint32_t* rawBits = nullptr, int surfW = 0, int surfH = 0) {
+// Authentic League of Legends Ward-Kill VFX (calibrated 1:1 to Summoner's Rift in-game ward destruction frames!):
+// - Identical crisp animation for both ward types, differing only in official color:
+//     * Stealth Ward (red=false): soft golden-yellow / lime-yellow rays & tiny crystal shards
+//     * Control Ward (red=true):  soft violet-purple / lavender rays & tiny crystal shards
+// - Stage 1 (0.00..0.26s): slender tapered radial starburst needles shooting straight out from the ward crystal core
+// - Stage 2 (0.03..0.62s): 12 tiny (3..6px) sharp glowing crystal specks spraying wide outward and fading gently
+// - Zero smoke clouds, zero ground circle, zero heavy debris, zero gold coins; toned down to light desktop translucency!
+inline void renderClearAt(Graphics& g, float t, float cx, float cy, bool red = true,
+                          uint32_t* rawBits = nullptr, int surfW = 0, int surfH = 0) {
     g.SetSmoothingMode(SmoothingModeAntiAlias);
     g.SetCompositingQuality(CompositingQualityHighSpeed);
     g.SetPixelOffsetMode(PixelOffsetModeHalf);
     auto orig = g.Save();
-    g.TranslateTransform(160.f, 175.f);
-    RawSurfaceRef rr{rawBits, surfW, surfH, 160.f, 175.f, surfW ? surfW / 320.f : 1.f, surfH ? surfH / 320.f : 1.f};
+    g.TranslateTransform(cx, cy);
+    RawSurfaceRef rr{rawBits, surfW, surfH, cx, cy, surfW ? surfW / 320.f : 1.f, surfH ? surfH / 320.f : 1.f};
     Canvas c{g, rr};
 
-    float dur = 0.85f;
+    constexpr float dur = 0.66f;
     float p = sat(t / dur);
-    float flash = std::exp(-p * 6.5f);
+    if (p >= 1.f) { g.Restore(orig); return; }
 
-    // 1. Blazing magenta-violet starburst core + 6 sharp streaking rays
-    if (p < .48f) {
-        float bp = sat(p / .48f);
-        float ba = (1.f - bp);
-        c.halo(0, -10, 68.f * (1.f + bp * .4f), 64.f * (1.f + bp * .4f), 0xe879f9, ba * .75f);
-        c.halo(0, -10, 30.f, 30.f, 0xffffff, ba * .92f);
-        for (int k = 0; k < 6; k++) {
-            float ang = k * (tau / 6.f) + .26f;
-            float len = (52.f + (k % 2) * 28.f) * (0.45f + 0.85f * bp);
-            float w = 5.5f * ba;
-            float nx = -std::sin(ang) * w, ny = std::cos(ang) * w;
-            float ex = std::cos(ang) * len, ey = -10.f + std::sin(ang) * len * .82f;
-            c.poly(0xf0abfc, {{nx, -10.f + ny}, {ex, ey}, {-nx, -10.f - ny}}, ba * .92f);
-            c.poly(0xffffff, {{nx * .4f, -10.f + ny * .4f}, {ex * .72f, -10.f + (ey + 10.f) * .72f}, {-nx * .4f, -10.f - ny * .4f}}, ba * .96f);
+    // Official two-color palette: Control Ward purple-violet (red=true), Stealth Ward golden-yellow (red=false)
+    unsigned colGlow = red ? 0x9333ea : 0xeab308;
+    unsigned colMain = red ? 0xc084fc : 0xfde047;
+    unsigned colCore = red ? 0xf3e8ff : 0xfefce8;
+    float cyOff = -50.f;
+
+    // 1. Snappy asymmetric radial starburst needles shooting out from ward core (0.00s..0.21s)
+    if (t < 0.22f) {
+        float rp = sat(t / 0.22f);
+        float expand = 1.f - (1.f - rp) * (1.f - rp);
+        float alpha = smooth(0.f, 0.06f, rp) * std::pow(1.f - rp, 1.65f);
+
+        // Restrained center crystal flash (light & translucent, never blinding)
+        c.halo(0, cyOff, 22.f + 10.f * expand, 22.f + 10.f * expand, colGlow, alpha * .26f);
+        c.halo(0, cyOff, 10.f + 4.f * expand, 10.f + 4.f * expand, colCore, alpha * .34f);
+
+        // 7 organic asymmetric razor-sharp needles (longer diagonal accents + shorter secondary rays)
+        static constexpr float kAngs[7] = {-2.28f, -1.52f, -0.74f, 0.14f, 0.68f, 1.94f, 2.86f};
+        static constexpr float kLens[7] = { 74.f,   42.f,   68.f,  36.f,  66.f,  46.f,  34.f};
+        for (int k = 0; k < 7; k++) {
+            float ang = kAngs[k];
+            float r0 = 2.f + 9.f * expand;
+            float r1 = kLens[k] * (0.36f + 0.84f * expand);
+            float wOut = (kLens[k] > 60.f ? 3.4f : 2.3f) * (1.f - 0.58f * rp);
+            float wIn  = wOut * 0.42f;
+            float dx = std::cos(ang), dy = std::sin(ang);
+            float nx = -dy, ny = dx;
+            float bx = dx * r0, by = cyOff + dy * r0;
+            float tx = dx * r1, ty = cyOff + dy * r1;
+            float mx = dx * (r0 + (r1 - r0) * 0.24f), my = cyOff + dy * (r0 + (r1 - r0) * 0.24f);
+            c.poly(colGlow, {{bx, by}, {mx + nx * wOut, my + ny * wOut}, {tx, ty}, {mx - nx * wOut, my - ny * wOut}}, alpha * .36f);
+            c.poly(colCore, {{bx, by}, {mx + nx * wIn,  my + ny * wIn},  {tx, ty}, {mx - nx * wIn,  my - ny * wIn}},  alpha * .56f);
         }
     }
 
-    // 2. Expanding magenta-pink shockwave ring
-    if (p < .58f) {
-        float rp = sat(p / .58f);
-        float ease = 1.f - (1.f - rp) * (1.f - rp);
-        c.arc(0, 12, 16.f + 108.f * ease, .56f, 0, 360, 0xe879f9, (1.f - rp) * .85f, 3.f * (1.f - rp) + .8f);
-    }
+    // 2. 13 organically scattered tiny (2.5..5.5px) glowing crystal specks spraying outward with air drag (0.02s..0.60s)
+    if (t >= 0.015f) {
+        float st = t - 0.015f;
+        // Fast initial burst decelerating smoothly via exponential air drag (matches Riot birthDrag=2..4)
+        float dragDisp = (1.f - std::exp(-5.4f * st)) / 5.4f;
+        // Irregular organic angles & wide speed spread so specks scatter naturally instead of forming a uniform ring!
+        static constexpr float kSAngs[13] = {-2.94f, -2.41f, -2.18f, -1.61f, -1.04f, -0.78f, -0.19f, 0.31f, 0.64f, 1.38f, 2.04f, 2.49f, 2.88f};
+        static constexpr float kSSpd[13]  = { 430.f,  215.f,  495.f,  310.f,  465.f,  190.f,  360.f, 510.f, 240.f, 345.f, 445.f, 175.f, 295.f};
+        static constexpr float kSLife[13] = { .48f,   .54f,   .44f,   .56f,   .46f,   .52f,   .58f,  .42f,  .50f,  .55f,  .47f,  .58f,  .45f};
+        for (int i = 0; i < 13; i++) {
+            float life = kSLife[i];
+            if (st >= life) continue;
+            float u = st / life;
+            float ang = kSAngs[i];
+            float rad = 8.f + kSSpd[i] * dragDisp;
+            float x = std::cos(ang) * rad;
+            float y = cyOff + std::sin(ang) * rad * 0.80f - 10.f * dragDisp * 5.4f + 22.f * st * st;
+            float sa = smooth(0.f, 0.08f, u) * (1.f - smooth(0.38f, 1.f, u));
+            // Slightly streaked early while flying fast, softening to tiny crisp dots as drag slows them down
+            float speedFactor = std::exp(-5.4f * st);
+            float baseSz = (2.1f + float((i * 7) % 3) * 0.55f) * (1.f - 0.45f * u);
+            float len = baseSz * (1.15f + 1.45f * speedFactor);
+            float wid = baseSz * 0.72f;
+            float dx = std::cos(ang), dy = std::sin(ang) * 0.80f;
+            float nrm = std::sqrt(dx * dx + dy * dy);
+            if (nrm > 1e-4f) { dx /= nrm; dy /= nrm; }
+            float nx = -dy, ny = dx;
 
-    // 3. Tumbling metallic debris shards arcing outward with gravity
-    for (int i = 0; i < 7; i++) {
-        float ang = i * 0.91f + .35f;
-        float vx = std::cos(ang) * (58.f + (i % 3) * 26.f);
-        float vy = std::sin(ang) * 22.f - (56.f + (i % 2) * 32.f);
-        float x = vx * p;
-        float y = -12.f + vy * p + 128.f * p * p;
-        float sa = (1.f - smooth(.55f, 1.f, p));
-        float sz = 4.2f + float(i % 3) * 1.4f;
-        float rot = p * (6.f + i * 1.8f);
-        float cr = std::cos(rot) * sz, sr = std::sin(rot) * sz;
-        c.poly(i % 2 ? 0x3f3742 : 0x524857, {{x - cr, y - sr}, {x + sr * .7f, y - cr * .7f}, {x + cr, y + sr}, {x - sr * .7f, y + cr * .7f}}, sa * .92f);
-        c.oval(x, y, 2.0f, 2.0f, 0xe879f9, sa * .55f * flash);
-    }
-
-    // 4. Fading violet-pink spark dust
-    for (int i = 0; i < 14; i++) {
-        float ang = i * 2.39996f;
-        float rad = (24.f + float(i % 4) * 22.f) * std::sqrt(p);
-        float x = std::cos(ang) * rad;
-        float y = 8.f + std::sin(ang) * rad * .58f - 28.f * p + 36.f * p * p;
-        c.star(x, y, 2.2f + float(i % 2), i % 3 ? 0xf0abfc : 0xffffff, (1.f - p) * .88f);
+            // Delicate outer glow + crisp tiny crystal speck
+            c.halo(x, y, baseSz * 3.1f, baseSz * 3.1f, colGlow, sa * .25f);
+            c.poly(colMain, {{x - dx * len, y - dy * len}, {x + nx * wid, y + ny * wid},
+                             {x + dx * len, y + dy * len}, {x - nx * wid, y - ny * wid}}, sa * .64f);
+            c.oval(x, y, wid * 0.78f, wid * 0.78f, colCore, sa * .70f);
+        }
     }
 
     g.Restore(orig);
+}
+
+inline void renderClear(Graphics& g, float t, uint32_t* rawBits = nullptr, int surfW = 0, int surfH = 0, bool red = true) {
+    renderClearAt(g, t, 160.f, 195.f, red, rawBits, surfW, surfH);
+}
+
+inline void renderClearBurst(Graphics& g, float t, bool red = true, uint32_t* rawBits = nullptr, int surfW = 0, int surfH = 0) {
+    renderClearAt(g, t, 160.f, 212.f, red, rawBits, surfW, surfH);
 }
 
 // Backward-compatible wrapper used by tests/render.cpp
@@ -666,7 +703,7 @@ inline void render(Graphics& g, float t, bool red, bool saved, bool custom = fal
     renderWardTop(g, t, red, saved, -104.f);
 }
 
-// Refined, sleek, non-exaggerated Violet-Cyan Teleport Channel Beam.
+// Classic League of Legends Violet-Cyan Vertical Teleport Beam — refined to be light, airy, and translucent!
 // Local space: 260 x 360, ground anchor (130, 304).
 inline void renderTeleport(Graphics& g, float t, uint32_t* rawBits = nullptr, int surfW = 0, int surfH = 0) {
     g.SetSmoothingMode(SmoothingModeAntiAlias);
@@ -686,54 +723,53 @@ inline void renderTeleport(Graphics& g, float t, uint32_t* rawBits = nullptr, in
     unsigned cyan   = 0x38bdf8;
     unsigned ice    = 0xe0f2fe;
 
-    // Ground soft pool + sleek progress ring
-    c.halo(0, 2, 58, 22, 0x090614, .55f * fade);
-    c.halo(0, 0, 46, 18, violet, .36f * fade);
-    c.arc(0, 0, 42, .44f, 0, 360, violet, .28f * fade, 1.4f);
-    c.arc(0, 0, 42, .44f, -90.f, 360.f * channel, ice, .88f * fade, 2.4f);
-    c.arc(0, 0, 52, .44f, -p * 220.f, 54.f, cyan, .62f * fade, 1.4f);
-    c.arc(0, 0, 52, .44f, 180.f - p * 220.f, 54.f, violet, .62f * fade, 1.4f);
+    // Ground soft translucent pool + clean channel progress ring
+    c.halo(0, 2, 48, 18, 0x090614, .14f * fade);
+    c.halo(0, 0, 42, 16, violet, .18f * fade);
+    c.arc(0, 0, 40, .44f, 0, 360, violet, .18f * fade, 1.1f);
+    c.arc(0, 0, 40, .44f, -90.f, 360.f * channel, ice, .56f * fade, 1.75f);
+    c.arc(0, 0, 49, .44f, -p * 220.f, 48.f, cyan, .34f * fade, 1.05f);
+    c.arc(0, 0, 49, .44f, 180.f - p * 220.f, 48.f, violet, .34f * fade, 1.05f);
 
-    // Sleek, restrained vertical Teleport beam that gracefully feathers to 0 alpha near the top!
-    float beamH = 265.f;
-    float beamW = 15.f + 2.5f * std::sin(p * 26.f);
+    // Light, translucent vertical Teleport beam that gracefully feathers to 0 alpha upward
+    float beamH = 248.f;
+    float beamW = 12.f + 1.6f * std::sin(p * 24.f);
     int strips = 22;
     for (int s = 0; s < strips; s++) {
         float y0 = -float(s) * (beamH / strips);
         float y1 = -float(s + 1) * (beamH / strips);
         float hFrac = float(s) / strips;
-        // Graceful vertical feather: brightest near ground, fading softly to 0 at top
-        float vFade = std::pow(1.f - hFrac, 1.45f) * fade;
-        float w = beamW * (1.f - 0.18f * hFrac);
+        float vFade = std::pow(1.f - hFrac, 1.75f) * fade;
+        float w = beamW * (1.f - 0.22f * hFrac);
         LinearGradientBrush br(PointF(-w, y0), PointF(w, y0), rgb(violet, 0.f), rgb(cyan, 0.f));
-        Color cols[5] = {rgb(violet, 0.f), rgb(violet, .34f * vFade), rgb(ice, .68f * vFade), rgb(cyan, .34f * vFade), rgb(cyan, 0.f)};
+        Color cols[5] = {rgb(violet, 0.f), rgb(violet, .17f * vFade), rgb(ice, .38f * vFade), rgb(cyan, .17f * vFade), rgb(cyan, 0.f)};
         REAL pos[5]   = {0.f, .28f, .50f, .72f, 1.f};
         br.SetInterpolationColors(cols, pos, 5);
         g.FillRectangle(&br, -w, y1, w * 2.f, (y0 - y1) + 0.8f);
     }
 
-    // Delicate twin spiraling strands fading softly upward
+    // Subtle twin spiraling energy strands fading gently upward
     for (int s = 0; s < 2; s++) {
-        for (int k = 0; k < 34; k++) {
-            float yf0 = -float(k) * 7.5f, yf1 = -float(k + 1) * 7.5f;
-            float frac = float(k) / 34.f;
-            float a = std::pow(1.f - frac, 1.2f) * .72f * fade;
-            if (a < .02f) continue;
-            float ang0 = yf0 * .058f - p * 19.f + s * 3.14159f;
-            float ang1 = yf1 * .058f - p * 19.f + s * 3.14159f;
-            float r0 = 17.f * (1.f - .25f * frac), r1 = 17.f * (1.f - .25f * (frac + 1.f / 34.f));
-            Pen pen(rgb(s == 0 ? 0xd8b4fe : 0x7dd3fc, a), 1.6f);
+        for (int k = 0; k < 30; k++) {
+            float yf0 = -float(k) * 7.8f, yf1 = -float(k + 1) * 7.8f;
+            float frac = float(k) / 30.f;
+            float a = std::pow(1.f - frac, 1.55f) * .38f * fade;
+            if (a < .015f) continue;
+            float ang0 = yf0 * .058f - p * 18.f + s * 3.14159f;
+            float ang1 = yf1 * .058f - p * 18.f + s * 3.14159f;
+            float r0 = 15.f * (1.f - .28f * frac), r1 = 15.f * (1.f - .28f * (frac + 1.f / 30.f));
+            Pen pen(rgb(s == 0 ? 0xd8b4fe : 0x7dd3fc, a), 1.15f);
             g.DrawLine(&pen, std::cos(ang0) * r0, yf0, std::cos(ang1) * r1, yf1);
             c.dirtyGdi = true;
         }
     }
 
-    // Tasteful arrival pulse at p >= 0.64
+    // Gentle arrival ripple at p >= 0.64
     if (p >= .64f) {
         float bp = sat((p - .64f) / .36f);
         float ease = 1.f - (1.f - bp) * (1.f - bp);
-        c.halo(0, -4, 62 * ease, 28 * ease, ice, (1.f - bp) * .58f);
-        c.arc(0, 0, 22.f + 78.f * ease, .44f, 0, 360, ice, (1.f - bp) * .82f, 2.2f * (1.f - bp) + .6f);
+        c.halo(0, -4, 52 * ease, 22 * ease, ice, (1.f - bp) * .28f);
+        c.arc(0, 0, 20.f + 68.f * ease, .44f, 0, 360, ice, (1.f - bp) * .48f, 1.5f * (1.f - bp) + .5f);
     }
     g.Restore(orig);
 }
