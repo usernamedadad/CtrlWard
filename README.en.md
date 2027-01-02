@@ -13,7 +13,7 @@
 </div>
 
 <div align="center">
-  <img src=".github/assets/demo.gif" width="768" alt="Mark a comment, scroll past it, click the minimap to Teleport back, and right-click to clear the ward" />
+  <img src=".github/assets/demo.gif" width="768" alt="Switch official 3D ward skins inside the CtrlWard workbench on Windows 11, drop a ward on the desktop, and right-click to clear" />
 </div>
 
 ## Features
@@ -22,17 +22,6 @@
 - **Control Ward** · Tap `Alt + G` to keep a single target indefinitely. Hold it to save multiple targets as a group.
 - **Teleport** · Click a ward on the minimap or double-click a record in the workbench. Turn off the animation for an instant jump.
 - **Pure VFX** · Play animations and sounds without saving records. Pick separate skins for each ward type or import a PNG or GIF.
-
-<details>
-<summary>Preview ward animations and the workbench</summary>
-
-<p align="center">
-  <img src=".github/assets/skins.gif" width="576" alt="Switch skins and place wards in Pure VFX mode" /><br />
-  <img src=".github/assets/workbench.png" width="396" alt="Workbench" />
-  <img src=".github/assets/skins.png" width="396" alt="Ward skins" />
-</p>
-
-</details>
 
 ## Getting Started
 

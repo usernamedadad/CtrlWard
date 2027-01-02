@@ -13,7 +13,7 @@
 </div>
 
 <div align="center">
-  <img src=".github/assets/demo.gif" width="768" alt="在网页评论上插眼，向下滚动几屏，点小地图 TP 回到高亮的原评论并右键排眼" />
+  <img src=".github/assets/demo.gif" width="768" alt="在 Windows 桌面上通过 CtrlWard 工作台切换多款 3D 守卫皮肤，并直接在桌面插眼与右键排眼" />
 </div>
 
 ## 核心功能
@@ -22,17 +22,6 @@
 - **真眼** · 轻按 `Alt + G` 长期保留一个位置，按住可把多个目标存成一组。
 - **传送** · 点击小地图上的眼位，或双击工作台里的记录。可以关闭传送动画，直接跳转。
 - **纯特效模式** · 只播放守卫动画和音效，不保存记录。支持为真眼和假眼分别选皮肤，也可以导入 PNG 或 GIF。
-
-<details>
-<summary>查看守卫动画和工作台</summary>
-
-<p align="center">
-  <img src=".github/assets/skins.gif" width="576" alt="切换守卫皮肤，在纯特效模式下连续插眼" /><br />
-  <img src=".github/assets/workbench.png" width="396" alt="工作台" />
-  <img src=".github/assets/skins.png" width="396" alt="守卫外观" />
-</p>
-
-</details>
 
 ## 下载与上手
 
