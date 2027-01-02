@@ -783,7 +783,7 @@ body.light .btn-sec{background:var(--surface);box-shadow:0 1px 2px rgba(15,23,42
 'use strict'
 const $=q=>document.querySelector(q),bridge=chrome.webview
 let list=[],config={hours:24,map:0,mapStyle:'glass',size:100,mode:0,cast:true,capture:true,fullscreen:true,autoUpdateCheck:true,shotDir:'',vfxOnly:false,skinAlpha:96,wardScale:100,sound:true,soundMode:'native',theme:'dark',greenPreset:'default',redPreset:'default',customSkins:[],keys:[87,71,82,74,86,80],mods:[0,0,0,0,0,0],single:[false,false,false,false,false,false]},assets={},customAssets={},shotDirResolved=''
-let updateState={current:'1.0.2',status:'idle',version:'',tag:'',htmlUrl:'',notes:'',progress:0,downloaded:0,total:0,error:'',mode:'portable',silent:false},updateBannerDismissed=false
+let updateState={current:'1.0.3',status:'idle',version:'',tag:'',htmlUrl:'',notes:'',progress:0,downloaded:0,total:0,error:'',mode:'portable',silent:false},updateBannerDismissed=false
 let nav='all',prevNav='all',setTab='general',search='',selectedId=-1,sheetOpen=false,checked=null,timer=null,first=true,keyPickIdx=-1,winState={maximized:false,active:true}
 
 const GREEN_SKINS=[
@@ -1435,7 +1435,7 @@ function renderSettings(){
         <div class="opt">
           <div>
             <div class="opt-t">数据与存档</div>
-            <div class="opt-sub">CtrlWard ${esc(updateState.current||'1.0.2')}</div>
+            <div class="opt-sub">CtrlWard ${esc(updateState.current||'1.0.3')}</div>
           </div>
           <button class="btn-quiet" id="openDataDirBtn" onclick="send('openDataDir')">打开目录</button>
         </div>
@@ -1663,7 +1663,7 @@ function fmtMb(bytes){
   return bytes>0?(bytes/1048576).toFixed(1)+' MB':''
 }
 function renderUpdateSettingInner(){
-  const u=updateState, st=u.status||'idle', cur=u.current||'1.0.2'
+  const u=updateState, st=u.status||'idle', cur=u.current||'1.0.3'
   let sub=`当前版本 v${esc(cur)}`
   let btns=`<button class="btn-quiet" id="checkUpdateBtn" onclick="checkUpdateNow()">检查更新</button>`
   let prog=''

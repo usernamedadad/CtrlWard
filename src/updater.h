@@ -18,7 +18,7 @@
 
 namespace updater {
 
-constexpr const char* APP_VERSION = "1.0.2";
+constexpr const char* APP_VERSION = "1.0.3";
 constexpr const wchar_t* REPO_OWNER = L"usernamedadad";
 constexpr const wchar_t* REPO_NAME = L"CtrlWard";
 constexpr const wchar_t* RELEASES_PAGE = L"https://github.com/usernamedadad/CtrlWard/releases";
