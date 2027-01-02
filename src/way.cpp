@@ -2767,6 +2767,7 @@ int WINAPI wWinMain(HINSTANCE inst, HINSTANCE, PWSTR arg, int) {
         }
     }
     if (wstring(arg).find(origin) != wstring::npos) return bridge(wstring(arg).find(L"--lab-bridge") != wstring::npos);
+    if (updater::applyingUpdate()) return ERROR_INSTALL_ALREADY_RUNNING;
     testing = wstring(arg) == L"--test";
     labMode = wstring(arg) == L"--lab";
     SetProcessDpiAwarenessContext(DPI_AWARENESS_CONTEXT_PER_MONITOR_AWARE_V2);

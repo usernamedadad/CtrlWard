@@ -18,7 +18,7 @@
 
 namespace updater {
 
-constexpr const char* APP_VERSION = "1.0.3";
+constexpr const char* APP_VERSION = "1.0.4";
 constexpr const wchar_t* REPO_OWNER = L"usernamedadad";
 constexpr const wchar_t* REPO_NAME = L"CtrlWard";
 constexpr const wchar_t* RELEASES_PAGE = L"https://github.com/usernamedadad/CtrlWard/releases";
@@ -450,13 +450,61 @@ inline bool installPortable(const std::filesystem::path& payload, const std::fil
     return success;
 }
 
-inline int runApplyUpdate(int argc, wchar_t** argv) {
-    // Args: --apply-update <pid> <msi|portable> <payloadPath> <targetExePath>
-    if (argc < 6) return 1;
+// Keep the gate alive from helper startup through the installer's exit.
+// A competing helper must exit, never queue a second installation.
+constexpr wchar_t applyGateName[] = L"Local\\CtrlWard.ApplyUpdate";
+struct ApplyGate {
+    HANDLE handle = nullptr;
+    ApplyGate() {
+        HANDLE h = CreateMutexW(nullptr, FALSE, applyGateName);
+        if (h && GetLastError() == ERROR_ALREADY_EXISTS) CloseHandle(h);
+        else handle = h;
+    }
+    ApplyGate(const ApplyGate&) = delete;
+    ApplyGate& operator=(const ApplyGate&) = delete;
+    void close() { if (handle) { CloseHandle(handle); handle = nullptr; } }
+    ~ApplyGate() { close(); }
+};
+
+inline bool applyingUpdate() {
+    HANDLE h = OpenMutexW(SYNCHRONIZE, FALSE, applyGateName);
+    if (!h) return GetLastError() == ERROR_ACCESS_DENIED;
+    CloseHandle(h);
+    return true;
+}
+
+inline bool installedVersionMatches(const std::filesystem::path& exe, const SemVer& expected) {
+    DWORD ignored = 0;
+    DWORD size = GetFileVersionInfoSizeW(exe.c_str(), &ignored);
+    if (!size || !expected.valid) return false;
+    std::vector<BYTE> data(size);
+    if (!GetFileVersionInfoW(exe.c_str(), 0, size, data.data())) return false;
+    VS_FIXEDFILEINFO* info = nullptr;
+    UINT len = 0;
+    if (!VerQueryValueW(data.data(), L"\\", reinterpret_cast<void**>(&info), &len) ||
+        !info || len < sizeof(*info) || info->dwSignature != VS_FFI_SIGNATURE) return false;
+    return HIWORD(info->dwProductVersionMS) == expected.major &&
+           LOWORD(info->dwProductVersionMS) == expected.minor &&
+           HIWORD(info->dwProductVersionLS) == expected.patch;
+}
+
+inline int runApplyUpdate(int argc, wchar_t** argv, const std::wstring& restartArgs = L"") {
+    // --apply-update <pid> <msi|portable> <payloadPath> <targetExePath> <version>
+    if (argc < 7) return ERROR_INVALID_PARAMETER;
+    const std::wstring version = argv[6];
+    std::string asciiVersion;
+    for (wchar_t ch : version) {
+        if (ch > 127) return ERROR_INVALID_PARAMETER;
+        asciiVersion.push_back(static_cast<char>(ch));
+    }
+    const auto expected = parseSemVer(asciiVersion);
+    if (!expected.valid) return ERROR_INVALID_PARAMETER;
     DWORD parentPid = (DWORD)wcstoul(argv[2], nullptr, 10);
     std::wstring mode = argv[3];
     std::filesystem::path payloadPath = argv[4];
     std::filesystem::path targetExe = argv[5];
+    ApplyGate gate;
+    if (!gate.handle) return ERROR_INSTALL_ALREADY_RUNNING;
 
     if (parentPid) {
         if (HANDLE h = OpenProcess(SYNCHRONIZE, FALSE, parentPid)) {
@@ -466,6 +514,11 @@ inline int runApplyUpdate(int argc, wchar_t** argv) {
                 MessageBoxW(nullptr, L"原程序仍在运行，更新已停止。请退出 CtrlWard 后重试。", L"CtrlWard", MB_ICONWARNING);
                 return 1;
             }
+        } else if (GetLastError() != ERROR_INVALID_PARAMETER) {
+            // A missing PID means the parent already exited. An inaccessible
+            // process is not proof of exit.
+            MessageBoxW(nullptr, L"无法确认旧版已退出，更新已停止。", L"CtrlWard", MB_ICONWARNING);
+            return 1;
         }
     }
     Sleep(350);
@@ -475,34 +528,43 @@ inline int runApplyUpdate(int argc, wchar_t** argv) {
         wchar_t sysDir[MAX_PATH]{};
         GetSystemDirectoryW(sysDir, MAX_PATH);
         std::filesystem::path msiexec = std::filesystem::path(sysDir) / L"msiexec.exe";
-        std::wstring cmd = L"\"" + msiexec.wstring() + L"\" /i \"" + payloadPath.wstring() + L"\" /qn /norestart";
+        const auto log = payloadPath.parent_path() / L"install.log";
+        std::wstring cmd = L"\"" + msiexec.wstring() + L"\" /i \"" + payloadPath.wstring() +
+            L"\" /qn /norestart /L*v \"" + log.wstring() + L"\"";
         STARTUPINFOW si{sizeof(si)};
-        si.dwFlags = STARTF_USESHOWWINDOW;
-        si.wShowWindow = SW_HIDE;
         PROCESS_INFORMATION pi{};
-        std::vector<wchar_t> cmdBuf(cmd.begin(), cmd.end());
-        cmdBuf.push_back(L'\0');
-        DWORD code = 1;
-        if (CreateProcessW(msiexec.c_str(), cmdBuf.data(), nullptr, nullptr, FALSE, CREATE_NO_WINDOW, nullptr, nullptr, &si, &pi)) {
-            if (WaitForSingleObject(pi.hProcess, 120000) == WAIT_OBJECT_0) GetExitCodeProcess(pi.hProcess, &code);
+        DWORD code = ERROR_INSTALL_FAILURE;
+        if (!CreateProcessW(msiexec.c_str(), cmd.data(), nullptr, nullptr, FALSE,
+                            CREATE_NO_WINDOW, nullptr, payloadPath.parent_path().c_str(), &si, &pi)) {
+            code = GetLastError();
+        } else {
             CloseHandle(pi.hThread);
+            // An upgrade can legitimately take minutes. A timeout does not
+            // cancel MSI and must never trigger another /i or a premature restart.
+            if (WaitForSingleObject(pi.hProcess, INFINITE) != WAIT_OBJECT_0 ||
+                !GetExitCodeProcess(pi.hProcess, &code)) code = GetLastError();
             CloseHandle(pi.hProcess);
         }
-        if (code == 0 || code == 3010) {
-            auto installedExe = msiInstallDir() / L"CtrlWard.exe";
-            auto launchPath = std::filesystem::exists(installedExe, ec) ? installedExe : targetExe;
-            if (launchDetachedExe(launchPath)) return 0;
-            MessageBoxW(nullptr, L"安装已完成，请手动启动 CtrlWard。", L"CtrlWard", MB_ICONWARNING);
-            return 1;
+        if (code == ERROR_SUCCESS_REBOOT_REQUIRED || code == ERROR_SUCCESS_REBOOT_INITIATED) {
+            MessageBoxW(nullptr, L"更新需要重启 Windows。请重启后再打开 CtrlWard。", L"CtrlWard", MB_ICONINFORMATION);
+            return (int)code;
         }
-        // Fallback: open MSI UI interactively if silent upgrade failed
-        if (std::filesystem::exists(payloadPath, ec)) {
-            CoInitializeEx(nullptr, COINIT_APARTMENTTHREADED);
-            ShellExecuteW(nullptr, L"open", payloadPath.c_str(), nullptr, nullptr, SW_SHOWNORMAL);
-            CoUninitialize();
-        } else if (std::filesystem::exists(targetExe, ec))
-            launchDetachedExe(targetExe);
-        return (int)code;
+        if (code != ERROR_SUCCESS) {
+            std::wstring msg = code == ERROR_INSTALL_ALREADY_RUNNING
+                ? L"Windows 正在执行其他安装。请等待完成后再打开 CtrlWard 重试。"
+                : L"更新未完成。请检查安装日志后再重试。";
+            msg += L"\n错误码 " + std::to_wstring(code) + L"\n" + log.wstring();
+            MessageBoxW(nullptr, msg.c_str(), L"CtrlWard", MB_ICONERROR);
+            return (int)code;
+        }
+        if (!installedVersionMatches(targetExe, expected)) {
+            MessageBoxW(nullptr, L"安装已结束，但未检测到目标版本。请检查安装目录。", L"CtrlWard", MB_ICONWARNING);
+            return ERROR_REVISION_MISMATCH;
+        }
+        gate.close();
+        if (launchDetachedExe(targetExe, restartArgs)) return 0;
+        MessageBoxW(nullptr, L"安装已完成，请手动启动 CtrlWard。", L"CtrlWard", MB_ICONWARNING);
+        return 1;
     }
 
     if (mode == L"portable") {
@@ -511,7 +573,8 @@ inline int runApplyUpdate(int argc, wchar_t** argv) {
                         L"CtrlWard", MB_ICONERROR);
             return 1;
         }
-        if (!launchDetachedExe(targetExe)) {
+        gate.close();
+        if (!launchDetachedExe(targetExe, restartArgs)) {
             MessageBoxW(nullptr, L"更新已完成，请手动启动 CtrlWard。", L"CtrlWard", MB_ICONWARNING);
             return 1;
         }
@@ -530,7 +593,7 @@ inline void cleanupOldTempDirs() {
         auto name = entry.path().filename().wstring();
         if (name.rfind(L"CtrlWard-update-", 0) != 0) continue;
         auto age = now - entry.last_write_time(ec);
-        if (!ec && age > std::chrono::seconds(45)) {
+        if (!ec && age > std::chrono::hours(24)) {
             std::filesystem::remove_all(entry.path(), ec);
         }
     }
@@ -653,6 +716,7 @@ public:
     }
 
     void startInstall(const std::filesystem::path& currentExe) {
+        if (applyingUpdate()) return;
         auto s = st;
         bool expected = false;
         if (!s->busy.compare_exchange_strong(expected, true)) return;
@@ -778,7 +842,8 @@ public:
 
             std::wstring args = L"--apply-update " + std::to_wstring(GetCurrentProcessId()) +
                 L" " + (useMsi ? L"msi" : L"portable") +
-                L" \"" + payloadPath.wstring() + L"\" \"" + currentExe.wstring() + L"\"";
+                L" \"" + payloadPath.wstring() + L"\" \"" + currentExe.wstring() + L"\" " +
+                std::wstring(rel.version.begin(), rel.version.end());
 
             if (!launchDetachedExe(helperExe, args)) {
                 std::filesystem::remove_all(tmpRoot, ec);
@@ -790,8 +855,8 @@ public:
                 std::lock_guard<std::mutex> lk(s->mu);
                 s->status = "installing";
             }
+            // Stay busy until the UI exits, including while the notification is queued.
             s->notify();
-            s->busy.store(false);
         }).detach();
     }
 };
