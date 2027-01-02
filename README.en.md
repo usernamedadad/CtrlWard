@@ -1,8 +1,8 @@
 <div align="center">
   <img src="assets/app_logo.png" width="76" alt="CtrlWard" />
   <h1>CtrlWard</h1>
-  <p><strong>League of Legends wards and Teleport on your Windows desktop.</strong></p>
-  <p>Point at a comment and press <kbd>Alt</kbd> + <kbd>W</kbd>. After scrolling away, click the ward on the minimap to return.</p>
+  <p><strong>A lightweight Windows desktop app for warding &amp; teleporting</strong></p>
+  <p>Bring <em>League of Legends</em> wards and Teleport to your desktop — drop quick markers on comments, video timestamps, local files, and active windows, then jump right back whenever you need them.</p>
 
   <p><img src="https://img.shields.io/badge/Platform-Windows%2010%20%2F%2011%20x64-0f172a?style=flat-square&logo=windows11&logoColor=white" alt="" /> <img src="https://img.shields.io/badge/License-MIT-059669?style=flat-square&logoColor=white" alt="" /> <img src="https://img.shields.io/badge/Privacy-100%25%20Local-334155?style=flat-square" alt="" /> <img src="https://img.shields.io/badge/Browser%20Extension-Not%20Required-475569?style=flat-square" alt="" /></p>
 
