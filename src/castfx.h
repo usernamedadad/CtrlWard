@@ -609,20 +609,21 @@ inline void renderClearAt(Graphics& g, float t, float cx, float cy, bool red = t
     if (p >= 1.f) { g.Restore(orig); return; }
 
     // Official two-color palette: Control Ward purple-violet (red=true), Stealth Ward golden-yellow (red=false)
-    unsigned colGlow = red ? 0x9333ea : 0xeab308;
-    unsigned colMain = red ? 0xc084fc : 0xfde047;
-    unsigned colCore = red ? 0xf3e8ff : 0xfefce8;
+    // Calibrated so golden-yellow stays crisp and legible on BOTH light/white webpages and dark wallpapers!
+    unsigned colGlow = red ? 0x9333ea : 0xd97706;
+    unsigned colMain = red ? 0xc084fc : 0xf59e0b;
+    unsigned colCore = red ? 0xf3e8ff : 0xfef08a;
     float cyOff = -50.f;
 
-    // 1. Snappy asymmetric radial starburst needles shooting out from ward core (0.00s..0.21s)
-    if (t < 0.22f) {
-        float rp = sat(t / 0.22f);
+    // 1. Snappy asymmetric radial starburst needles shooting out from ward core (0.00s..0.22s)
+    if (t < 0.23f) {
+        float rp = sat(t / 0.23f);
         float expand = 1.f - (1.f - rp) * (1.f - rp);
-        float alpha = smooth(0.f, 0.06f, rp) * std::pow(1.f - rp, 1.65f);
+        float alpha = smooth(0.f, 0.06f, rp) * std::pow(1.f - rp, 1.55f);
 
         // Restrained center crystal flash (light & translucent, never blinding)
-        c.halo(0, cyOff, 22.f + 10.f * expand, 22.f + 10.f * expand, colGlow, alpha * .26f);
-        c.halo(0, cyOff, 10.f + 4.f * expand, 10.f + 4.f * expand, colCore, alpha * .34f);
+        c.halo(0, cyOff, 24.f + 10.f * expand, 24.f + 10.f * expand, colGlow, alpha * .30f);
+        c.halo(0, cyOff, 11.f + 4.f * expand, 11.f + 4.f * expand, colCore, alpha * .38f);
 
         // 7 organic asymmetric razor-sharp needles (longer diagonal accents + shorter secondary rays)
         static constexpr float kAngs[7] = {-2.28f, -1.52f, -0.74f, 0.14f, 0.68f, 1.94f, 2.86f};
@@ -631,15 +632,15 @@ inline void renderClearAt(Graphics& g, float t, float cx, float cy, bool red = t
             float ang = kAngs[k];
             float r0 = 2.f + 9.f * expand;
             float r1 = kLens[k] * (0.36f + 0.84f * expand);
-            float wOut = (kLens[k] > 60.f ? 3.4f : 2.3f) * (1.f - 0.58f * rp);
-            float wIn  = wOut * 0.42f;
+            float wOut = (kLens[k] > 60.f ? 3.5f : 2.4f) * (1.f - 0.56f * rp);
+            float wIn  = wOut * 0.44f;
             float dx = std::cos(ang), dy = std::sin(ang);
             float nx = -dy, ny = dx;
             float bx = dx * r0, by = cyOff + dy * r0;
             float tx = dx * r1, ty = cyOff + dy * r1;
             float mx = dx * (r0 + (r1 - r0) * 0.24f), my = cyOff + dy * (r0 + (r1 - r0) * 0.24f);
-            c.poly(colGlow, {{bx, by}, {mx + nx * wOut, my + ny * wOut}, {tx, ty}, {mx - nx * wOut, my - ny * wOut}}, alpha * .36f);
-            c.poly(colCore, {{bx, by}, {mx + nx * wIn,  my + ny * wIn},  {tx, ty}, {mx - nx * wIn,  my - ny * wIn}},  alpha * .56f);
+            c.poly(colGlow, {{bx, by}, {mx + nx * wOut, my + ny * wOut}, {tx, ty}, {mx - nx * wOut, my - ny * wOut}}, alpha * .46f);
+            c.poly(colCore, {{bx, by}, {mx + nx * wIn,  my + ny * wIn},  {tx, ty}, {mx - nx * wIn,  my - ny * wIn}},  alpha * .64f);
         }
     }
 

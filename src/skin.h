@@ -1154,6 +1154,7 @@ constexpr UINT WM_FX_VSYNC = WM_APP + 41;
 inline mutex mtx;
 inline condition_variable cv;
 inline atomic<bool> active{false}, stopReq{false}, pendingPost{false}, started{false};
+inline atomic<ULONGLONG> lastPostMs{0};
 inline atomic<HWND> targetHub{nullptr};
 inline thread worker;
 
@@ -1167,7 +1168,11 @@ inline void loop() {
         if (FAILED(DwmFlush())) Sleep(16);
         if (!active.load(memory_order_acquire) || stopReq.load(memory_order_acquire)) continue;
         HWND h = targetHub.load(memory_order_relaxed);
+        ULONGLONG now = GetTickCount64();
+        if (pendingPost.load(memory_order_acquire) && now - lastPostMs.load(memory_order_relaxed) > 120)
+            pendingPost.store(false, memory_order_release);
         if (h && !pendingPost.exchange(true)) {
+            lastPostMs.store(now, memory_order_relaxed);
             if (!PostMessageW(h, WM_FX_VSYNC, 0, 0)) pendingPost.store(false);
         }
     }
@@ -1186,8 +1191,11 @@ inline void setActive(HWND h, bool on) {
         if (on) {
             if (!started.load(memory_order_relaxed)) {
                 stopReq.store(false, memory_order_relaxed);
+                pendingPost.store(false, memory_order_relaxed);
                 started.store(true, memory_order_release);
                 worker = thread(loop);
+            } else if (!prev) {
+                pendingPost.store(false, memory_order_release);
             }
             notify = !prev;
         }
@@ -1619,7 +1627,8 @@ void tickFX() {
                        : (s.kind == 4 && s.deathSpec.stripResId) ? BYTE(clamp(cfg.value("skinAlpha", 96), 20, 100) * 2.55f + .5f)
                        : 255;
             s.surf.present(s.hwnd, s.pos, aByte);
-            if (!IsWindowVisible(s.hwnd)) ShowWindow(s.hwnd, SW_SHOWNA);
+            if (!IsWindowVisible(s.hwnd))
+                SetWindowPos(s.hwnd, HWND_TOPMOST, s.pos.x, s.pos.y, 0, 0, SWP_NOSIZE | SWP_NOACTIVATE | SWP_SHOWWINDOW);
             if (s.persistent && i != draggingWardSlot) syncSlotHitBox(s, true);
         }
     }
@@ -1958,6 +1967,7 @@ bool killWardSlot(int idx, bool withSound = true) {
         if (dsp.stripResId) playWardDeathSfx(preset);
         else playSfx(4);
     }
+    SetWindowPos(s.hwnd, HWND_TOPMOST, s.pos.x, s.pos.y, 0, 0, SWP_NOSIZE | SWP_NOACTIVATE | SWP_SHOWWINDOW);
     tickFX();
     return true;
 }
@@ -2002,12 +2012,18 @@ LRESULT handleWardHitMsg(int idx, HWND h, UINT m, WPARAM a, LPARAM b) {
         if (!s.active() || !s.persistent) return 0;
         closeWardPop();
         POINT c = s.center;
+        bool isRed = (s.kind == 1);
         int wardIdx = (!s.pureVfx && s.savedWardIdx >= 0) ? s.savedWardIdx : -1;
+        // Persist removal BEFORE stamping death t=0 so synchronous writeDB() disk flush never swallows
+        // the opening 0.00..0.55s starburst & 3D death animation frames!
+        if (wardIdx >= 0) {
+            s.savedWardIdx = -1;
+            onWardRightCleared(wardIdx);
+        }
         if (!killWardSlot(idx, true)) {
             s.hide();
-            spawnPoolFX(4, c, true);
+            spawnPoolFX(4, c, true, nullptr, false, isRed);
         }
-        if (wardIdx >= 0) onWardRightCleared(wardIdx);
         return 0;
     }
     if (m == WM_LBUTTONDOWN) {

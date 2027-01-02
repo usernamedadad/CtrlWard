@@ -656,7 +656,7 @@ void plant(Pick t, bool permanent, CastOrigin origin = {}) {
         out.permanent = permanent; out.session = session; out.target = t.h;
         out.targetVer = origin.version; out.targetTitle = origin.title; out.castId = castId;
         auto h = t.h; auto p = t.p;
-        auto topAtP = GetAncestor(WindowFromPoint(p), GA_ROOT);
+        auto topAtP = realWindowAtPoint(p, false);
         if (!IsWindow(h) || (topAtP != h && !isOverlayWin(topAtP))) throw wstring(L"目标窗口发生变化，请重新选择");
         Document inlineDoc;
         Document* preDoc = nullptr;
@@ -822,18 +822,26 @@ void retire(int i) {
     auto& w = book.at(i);
     bool isTrue = (w.kind == Group);
     w.removed = time(nullptr);
-    int killed = 0;
+    vector<int> toKill;
     for (int k = 0; k < FX_SLOTS; k++) {
         auto& s = fxPool[k];
         if (!s.active() || s.pureVfx || s.savedWardIdx < 0) continue;
         if (s.savedWardIdx == i) {
-            if (IsWindowVisible(s.hwnd) && killWardSlot(k, killed == 0)) killed++;
-            else s.hide();
+            if (IsWindowVisible(s.hwnd) && (s.kind == 0 || s.kind == 1)) {
+                s.savedWardIdx = -1;
+                toKill.push_back(k);
+            } else {
+                s.hide();
+            }
         }
         // Trash preserves book indices. Only onBookIndexErased shifts later slots.
     }
     if (commit()) {
         invalidateAllWindowStates();
+        int killed = 0;
+        for (int k : toKill) {
+            if (killWardSlot(k, killed == 0)) killed++;
+        }
         if (killed == 0) {
             POINT cur{}; GetCursorPos(&cur);
             showClearFX(cur, isTrue);
@@ -1060,17 +1068,22 @@ LRESULT handleWardPopMsg(HWND h, UINT m, WPARAM a, LPARAM b) {
             // 详情：打开工作台并定位该眼位
             openWardDetail(wIdx);
         } else if (k == 2) {
-            // 排眼：原位播放守卫原版死亡动画 + 淡紫排眼特效并移入回收站
-            if (slotIdx >= 0 && slotIdx < FX_SLOTS && fxPool[slotIdx].active()) {
+            // 排眼：先落盘移入回收站，再原位 60FPS 播放守卫原版死亡动画 + 黄/紫排眼特效，避免落盘卡掉开头帧
+            bool hasSlot = (slotIdx >= 0 && slotIdx < FX_SLOTS && fxPool[slotIdx].active());
+            bool isRed = hasSlot ? (fxPool[slotIdx].kind == 1) : (wIdx >= 0 && wIdx < (int)book.size() && book[wIdx].kind == Group);
+            if (hasSlot) {
                 c = fxPool[slotIdx].center;
-                if (!killWardSlot(slotIdx, true)) {
-                    fxPool[slotIdx].hide();
-                    spawnPoolFX(4, c, true);
-                }
-            } else {
-                spawnPoolFX(4, c, true);
+                if (wIdx >= 0) fxPool[slotIdx].savedWardIdx = -1;
             }
             if (wIdx >= 0) onWardRightCleared(wIdx);
+            if (hasSlot) {
+                if (!killWardSlot(slotIdx, true)) {
+                    fxPool[slotIdx].hide();
+                    spawnPoolFX(4, c, true, nullptr, false, isRed);
+                }
+            } else {
+                spawnPoolFX(4, c, true, nullptr, false, isRed);
+            }
         }
         return 0;
     }
@@ -2238,7 +2251,9 @@ void popup(bool remove) {
 
 HWND realWindowAtPoint(POINT p, bool skipPanel) {
     HWND hit = GetAncestor(WindowFromPoint(p), GA_ROOT);
-    if (hit && !isOverlayWin(hit) && !(skipPanel && hit == panel)) return hit;
+    DWORD hitCloaked = 0;
+    if (hit) DwmGetWindowAttribute(hit, DWMWA_CLOAKED, &hitCloaked, sizeof(hitCloaked));
+    if (hit && !hitCloaked && !isOverlayWin(hit) && !(skipPanel && hit == panel)) return hit;
     for (HWND h = GetTopWindow(nullptr); h; h = GetWindow(h, GW_HWNDNEXT)) {
         if (!IsWindowVisible(h) || IsIconic(h) || isOverlayWin(h)) continue;
         if (skipPanel && h == panel) continue;

@@ -290,7 +290,7 @@ inline SkinDeathSpec skinDeathSpec(const std::string& name, bool red = false) {
     if (name == "hotdog")          return {DeathHotdog,    40, 2.35f, 172.f, 0.69f, 16};
     if (name == "kkoma")           return {DeathKkoma,     38, 2.15f, 160.f, 0.74f, 16};
     if (red)                       return {DeathRed,       24, 1.17f, 156.f, 0.71f, 16};
-    return                                {DeathGreen,     22, 0.95f, 154.f, 0.73f, 16};
+    return                                {DeathGreen,     18, 0.65f, 138.f, 0.73f, 16};
 }
 
 inline int skinIdFromName(const std::string& name, bool red = false) {

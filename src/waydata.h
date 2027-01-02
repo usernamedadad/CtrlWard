@@ -201,7 +201,7 @@ void writeDB(){
     if(!CryptProtectData(&in,L"CtrlWard",nullptr,nullptr,nullptr,CRYPTPROTECT_UI_FORBIDDEN,&out))throw 1;
     auto to=home()/L"data.bin",tmp=home()/L"data.new";
     ofstream f(tmp,ios::binary);f.write((char*)out.pbData,out.cbData);LocalFree(out.pbData);f.close();
-    if(!f||!MoveFileExW(tmp.c_str(),to.c_str(),MOVEFILE_REPLACE_EXISTING|MOVEFILE_WRITE_THROUGH))throw 1;
+    if(!f||!MoveFileExW(tmp.c_str(),to.c_str(),MOVEFILE_REPLACE_EXISTING))throw 1;
     reclaimShots();
 }
 J readSavedData(const fs::path& from){
