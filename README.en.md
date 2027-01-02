@@ -13,7 +13,7 @@
 </div>
 
 <div align="center">
-  <img src=".github/assets/demo.gif" width="768" alt="Switch official 3D ward skins inside the CtrlWard workbench on Windows 11, drop a ward on the desktop, and right-click to clear" />
+  <img src=".github/assets/showcase.gif" width="768" alt="Switch official 3D ward skins inside the CtrlWard workbench on Windows 11, drop a ward on the desktop, and right-click to clear" />
 </div>
 
 ## Features

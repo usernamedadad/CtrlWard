@@ -13,7 +13,7 @@
 </div>
 
 <div align="center">
-  <img src=".github/assets/demo.gif" width="768" alt="在 Windows 桌面上通过 CtrlWard 工作台切换多款 3D 守卫皮肤，并直接在桌面插眼与右键排眼" />
+  <img src=".github/assets/showcase.gif" width="768" alt="在 Windows 桌面上通过 CtrlWard 工作台切换多款 3D 守卫皮肤，并直接在桌面插眼与右键排眼" />
 </div>
 
 ## 核心功能
